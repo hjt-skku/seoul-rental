@@ -21,7 +21,8 @@ python3 -W ignore tools/collect.py /tmp/work
 
 ## 2. 판정 및 정리
 
-- 이전 `docs/data.json`에 같은 `id`가 있으면 그 내용을 재사용하고, 일정 기준으로 상태만 갱신한다.
+- 이전 `docs/data.json`의 item 중 청약 마감일이 지나지 않은 것은 report.json에 그대로 옮긴다(floorplans의 `fp/...` 경로 유지).
+  build.py는 report.json의 item만 남기므로 옮기지 않은 item은 페이지에서 빠진다.
 - 새 후보는 본문과 첨부를 읽고 아래를 판정한다.
   - 단지 위치가 4개 구 안인가. 여러 구를 묶은 공고는 4개 구 단지만 남긴다(단지마다 item을 나눠도 됨).
   - 접수가 끝나지 않았는가(청약 마감일 >= 오늘, 또는 접수 예정, 또는 상시 접수).
@@ -42,6 +43,7 @@ python3 -W ignore tools/collect.py /tmp/work
   "gu": "서초구",
   "address": "서울 서초구 방배동 1955",
   "station": "4,7호선 총신대입구(이수)역 1번 출구 150m",
+  "summary": "메일용 한 줄: 신청 가능 세대수, 면적, 보증금과 월세 범위",
   "schedule": {"apply": "12.11(금) 00:00 ~ 12.14(월) 23:00", "apply_start": "2026-12-11", "apply_end": "2026-12-14",
                "announce": "...", "contract": "...", "move_in": "..."},
   "my_eligibility": ["신청 가능한 계층과 이유, 확인이 필요한 조건"],
@@ -67,6 +69,7 @@ python3 -W ignore tools/collect.py /tmp/work
 
 ```bash
 python3 tools/build.py /tmp/work/report.json   # docs/data.json, docs/fp/ 갱신, /tmp/work/mail_summary.json 생성
+python3 tools/mail.py /tmp/work/mail_summary.json   # /tmp/work/mail.json {subject, body, htmlBody}
 git add -A && git commit -m "data: YYYY-MM-DD" && git push
 ```
 
