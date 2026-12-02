@@ -18,6 +18,8 @@ h1{font-size:22px;line-height:1.3;margin:0 0 4px}
 .pin{display:flex;align-items:center;gap:3px;white-space:nowrap;font-weight:700;font-size:15px;color:#000;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
 .pin i{width:12px;height:12px;border-radius:50%;background:var(--acc);border:2px solid #fff;box-shadow:0 0 0 1px var(--acc)}
 .pin.approx i{background:#fff;border:2px dashed var(--acc);box-shadow:none}
+.kpop{background:#fff;border:1px solid #bbb;padding:8px 10px;font-size:13px;line-height:1.5;max-width:240px;white-space:normal;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.kpop a{color:var(--acc)}
 main{padding:6px max(4vw,14px) 40px;max-width:980px}
 .legend{margin:12px 0 6px;padding:0;list-style:none}
 .legend li{padding:6px 0;border-bottom:1px solid var(--line);cursor:pointer}
@@ -62,33 +64,82 @@ const N = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳";
 const num = i => N[i] || `(${i + 1})`;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const url = s => /^https?:\/\//.test(s || "") ? esc(s) : "";
-const map = L.map("map", {scrollWheelZoom: false}).setView([37.505, 126.99], 12);
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"}).addTo(map);
-const markers = {};
+const KAKAO_KEY = "28c87922053d8743874391277452a268";
+const focusFns = {};
+let mapName = "OpenStreetMap contributors";
+const popHtml = (it, i, approx) => `<b>${num(i)} ${esc(it.name)}</b><br>${esc(it.category)}<br>청약 ${esc(it.schedule?.apply || "")}` +
+  (approx ? `<br><span class="muted">위치는 ${esc(it.loc_precision)}</span>` : "") + `<br><a href="#${esc(it.id)}">상세 보기</a>`;
+const pinHtml = (i, approx) => `<div class="pin${approx ? " approx" : ""}"><i></i>${num(i)}</div>`;
+
+// 카카오 지도: 주소로 정확한 좌표를 찾고, 못 찾으면 단지명 검색, 그래도 없으면 data.json 좌표(근사)를 쓴다
+function loadKakao() {
+  return new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error("timeout")), 8000);
+    const s = document.createElement("script");
+    s.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${KAKAO_KEY}&libraries=services&autoload=false`;
+    s.onload = () => { try { kakao.maps.load(() => { clearTimeout(t); res(); }); } catch (e) { rej(e); } };
+    s.onerror = rej;
+    document.head.appendChild(s);
+  });
+}
+function kakaoMap(items) {
+  const K = kakao.maps, map = new K.Map(document.getElementById("map"), {center: new K.LatLng(37.505, 126.99), level: 7});
+  map.addControl(new K.ZoomControl(), K.ControlPosition.RIGHT);
+  const pop = new K.CustomOverlay({yAnchor: 1.15, zIndex: 3, clickable: true});
+  K.event.addListener(map, "click", () => pop.setMap(null));
+  const bounds = new K.LatLngBounds(); let placed = 0;
+  const geo = new K.services.Geocoder(), ps = new K.services.Places(), OK = K.services.Status.OK;
+  const place = (it, i, lat, lon, exact) => {
+    const pos = new K.LatLng(lat, lon), el = document.createElement("div");
+    el.innerHTML = pinHtml(i, !exact); el.style.cursor = "pointer";
+    const open = () => {
+      const box = document.createElement("div"); box.className = "kpop";
+      box.innerHTML = popHtml(it, i, !exact); pop.setContent(box); pop.setPosition(pos); pop.setMap(map);
+    };
+    el.addEventListener("click", e => { e.stopPropagation(); open(); });
+    new K.CustomOverlay({position: pos, content: el, yAnchor: 0.5, xAnchor: 0.1, clickable: true}).setMap(map);
+    focusFns[it.id] = () => { map.setLevel(4); map.setCenter(pos); open(); };
+    if (exact) { const p = document.getElementById("prec-" + it.id); if (p) p.textContent = ""; }
+    bounds.extend(pos); placed++;
+    if (placed > 1) map.setBounds(bounds, 60, 40, 60, 40); else { map.setLevel(5); map.setCenter(pos); }
+  };
+  items.forEach((it, i) => {
+    const fallback = () => { if (it.lat) place(it, i, it.lat, it.lon, false); };
+    const byName = () => ps.keywordSearch(it.name.replace(/\(.*?\)/g, " "), (r, st) =>
+      st === OK && r.length ? place(it, i, +r[0].y, +r[0].x, true) : fallback());
+    if (it.address) geo.addressSearch(it.address.replace(/^서울\s/, "서울특별시 ").replace(/번지/, ""), (r, st) =>
+      st === OK && r.length ? place(it, i, +r[0].y, +r[0].x, true) : byName());
+    else byName();
+  });
+  mapName = "Kakao";
+}
+function osmMap(items) {
+  const map = L.map("map", {scrollWheelZoom: false}).setView([37.505, 126.99], 12);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"}).addTo(map);
+  const pts = [];
+  items.forEach((it, i) => {
+    if (!it.lat) return;
+    const approx = (it.loc_precision || "") !== "주소";
+    const m = L.marker([it.lat, it.lon], {icon: L.divIcon({className: "", iconSize: [0, 0], html: pinHtml(i, approx)})}).addTo(map);
+    m.bindPopup(popHtml(it, i, approx));
+    focusFns[it.id] = () => { map.setView(m.getLatLng(), 16); m.openPopup(); };
+    pts.push([it.lat, it.lon]);
+  });
+  if (pts.length > 1) map.fitBounds(pts, {padding: [40, 40], maxZoom: 15});
+  else if (pts.length) map.setView(pts[0], 15);
+}
 
 fetch("data.json", {cache: "no-store"}).then(r => r.json()).then(d => {
   const items = d.items || [];
   document.getElementById("meta").textContent =
     `업데이트 ${d.updated}, 신청 가능 공고 ${items.length}건 (신규 ${items.filter(x => x.new).length}건)`;
-  const pts = [];
-  items.forEach((it, i) => {
-    if (!it.lat) return;
-    const approx = (it.loc_precision || "") !== "주소";
-    const m = L.marker([it.lat, it.lon], {icon: L.divIcon({className: "", iconSize: [0, 0],
-      html: `<div class="pin${approx ? " approx" : ""}"><i></i>${num(i)}</div>`})}).addTo(map);
-    m.bindPopup(`<b>${num(i)} ${esc(it.name)}</b><br>${esc(it.category)}<br>청약 ${esc(it.schedule?.apply || "")}` +
-      (approx ? `<br><span class="muted">${esc(it.loc_precision)}</span>` : "") + `<br><a href="#${esc(it.id)}">상세 보기</a>`);
-    markers[it.id] = m; pts.push([it.lat, it.lon]);
-  });
-  if (pts.length > 1) map.fitBounds(pts, {padding: [40, 40], maxZoom: 15});
-  else if (pts.length) map.setView(pts[0], 15);
 
   document.getElementById("legend").innerHTML = items.map((it, i) =>
     `<li data-id="${esc(it.id)}">${num(i)} ${esc(it.name)}${it.new ? " [신규]" : ""} <span>${esc(it.gu)}, 청약 ${esc(it.schedule?.apply || "-")}</span></li>`).join("")
     || "<li>현재 신청 가능한 공고 없음</li>";
   document.querySelectorAll(".legend li[data-id]").forEach(li => li.addEventListener("click", () => {
-    const m = markers[li.dataset.id];
-    if (m) { map.setView(m.getLatLng(), 16); m.openPopup(); window.scrollTo({top: 0, behavior: "smooth"}); }
+    const f = focusFns[li.dataset.id];
+    if (f) { f(); window.scrollTo({top: 0, behavior: "smooth"}); }
     else location.hash = li.dataset.id;
   }));
 
@@ -114,7 +165,7 @@ fetch("data.json", {cache: "no-store"}).then(r => r.json()).then(d => {
       ${list("참고 사항", it.notes)}
       ${fps}
       <div class="links">${links}</div>
-      <p class="muted">${esc(it.source)} 공고 ID ${esc(it.id)}, 처음 확인 ${esc(it.first_seen)}${it.loc_precision && it.loc_precision !== "주소" ? ", 지도 위치는 " + esc(it.loc_precision) : ""}</p>
+      <p class="muted">${esc(it.source)} 공고 ID ${esc(it.id)}, 처음 확인 ${esc(it.first_seen)}<span id="prec-${esc(it.id)}">${it.loc_precision && it.loc_precision !== "주소" ? ", 지도 위치는 " + esc(it.loc_precision) : ""}</span></p>
     </section>`;
   }).join("");
 
@@ -124,10 +175,11 @@ fetch("data.json", {cache: "no-store"}).then(r => r.json()).then(d => {
       <div class="scroll"><table><tr><th>청약 신청</th><td class="wrap">${esc(x.apply)}</td></tr><tr><th>요약</th><td class="wrap">${esc(x.summary)}</td></tr></table></div>`).join("") + "</section>" : "";
 
   const c = d.checked || {};
-  document.getElementById("foot").innerHTML = `확인한 출처: ${esc((c.sources || []).join(", "))}` +
+  const foot = () => document.getElementById("foot").innerHTML = `확인한 출처: ${esc((c.sources || []).join(", "))}` +
     ((c.errors || []).length ? `<br>확인 실패: ${esc(c.errors.join(", "))}` : "") +
-    `<br>공고 원문이 최종 기준입니다. 지도 데이터 &copy; OpenStreetMap contributors`;
+    `<br>공고 원문이 최종 기준입니다. 지도 ${mapName === "Kakao" ? "Kakao" : "&copy; OpenStreetMap contributors"}`;
   if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  loadKakao().then(() => kakaoMap(items)).catch(() => osmMap(items)).finally(foot);
 }).catch(e => { document.getElementById("meta").textContent = "데이터를 불러오지 못했습니다: " + e; });
 }
 </script>
