@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>서초 강남 용산 동작 공공임대</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+:root{--ink:#111;--sub:#555;--line:#ddd;--bg:#fff;--soft:#f3f3f3;--acc:#1d4ed8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 Pretendard,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+header{padding:20px max(4vw,14px) 10px}
+h1{font-size:22px;line-height:1.3;margin:0 0 4px}
+.meta{color:var(--sub);font-size:13px}
+#map{height:48vh;min-height:300px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.pin{display:flex;align-items:center;gap:3px;white-space:nowrap;font-weight:700;font-size:15px;color:#000;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
+.pin i{width:12px;height:12px;border-radius:50%;background:var(--acc);border:2px solid #fff;box-shadow:0 0 0 1px var(--acc)}
+.pin.approx i{background:#fff;border:2px dashed var(--acc);box-shadow:none}
+main{padding:6px max(4vw,14px) 40px;max-width:980px}
+.legend{margin:12px 0 6px;padding:0;list-style:none}
+.legend li{padding:6px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.legend li span{color:var(--sub);font-size:13px}
+section.item{padding:22px 0 8px;border-bottom:2px solid var(--ink)}
+section.item h2{font-size:19px;line-height:1.35;margin:0 0 4px}
+.tag{font-size:13px;font-weight:700;margin-left:6px}
+.sub{color:var(--sub);font-size:14px;margin:0 0 10px}
+h3{font-size:14px;margin:14px 0 6px;color:var(--ink)}
+.box{background:var(--soft);padding:10px 12px;margin:6px 0}
+.box ul{margin:0;padding-left:18px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top;white-space:nowrap}
+th{background:var(--soft);font-weight:600}
+td.wrap{white-space:normal}
+.gal{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
+.gal a{flex:none;scroll-snap-align:start}
+.gal img{height:220px;width:auto;border:1px solid var(--line);background:#fff}
+.links a{display:inline-block;margin:4px 12px 4px 0;color:var(--acc)}
+.muted{color:var(--sub);font-size:13px}
+footer{padding:16px max(4vw,14px) 40px;color:var(--sub);font-size:12px}
+@media(max-width:600px){h1{font-size:19px}section.item h2{font-size:17px}.gal img{height:180px}}
+</style>
+</head>
+<body>
+<header>
+<h1>서초, 강남, 용산, 동작 공공임대 공고</h1>
+<div class="meta" id="meta">불러오는 중</div>
+</header>
+<div id="map"></div>
+<main>
+<ol class="legend" id="legend"></ol>
+<div id="items"></div>
+<div id="seoulwide"></div>
+</main>
+<footer id="foot"></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const N = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳";
+const num = i => N[i] || `(${i + 1})`;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const url = s => /^https?:\/\//.test(s || "") ? esc(s) : "";
+const map = L.map("map", {scrollWheelZoom: false}).setView([37.505, 126.99], 12);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"}).addTo(map);
+const markers = {};
+
+fetch("data.json", {cache: "no-store"}).then(r => r.json()).then(d => {
+  const items = d.items || [];
+  document.getElementById("meta").textContent =
+    `업데이트 ${d.updated}, 신청 가능 공고 ${items.length}건 (신규 ${items.filter(x => x.new).length}건)`;
+  const pts = [];
+  items.forEach((it, i) => {
+    if (!it.lat) return;
+    const approx = (it.loc_precision || "") !== "주소";
+    const m = L.marker([it.lat, it.lon], {icon: L.divIcon({className: "", iconSize: [0, 0],
+      html: `<div class="pin${approx ? " approx" : ""}"><i></i>${num(i)}</div>`})}).addTo(map);
+    m.bindPopup(`<b>${num(i)} ${esc(it.name)}</b><br>${esc(it.category)}<br>청약 ${esc(it.schedule?.apply || "")}` +
+      (approx ? `<br><span class="muted">${esc(it.loc_precision)}</span>` : "") + `<br><a href="#${esc(it.id)}">상세 보기</a>`);
+    markers[it.id] = m; pts.push([it.lat, it.lon]);
+  });
+  if (pts.length > 1) map.fitBounds(pts, {padding: [40, 40], maxZoom: 15});
+  else if (pts.length) map.setView(pts[0], 15);
+
+  document.getElementById("legend").innerHTML = items.map((it, i) =>
+    `<li data-id="${esc(it.id)}">${num(i)} ${esc(it.name)}${it.new ? " [신규]" : ""} <span>${esc(it.gu)}, 청약 ${esc(it.schedule?.apply || "-")}</span></li>`).join("")
+    || "<li>현재 신청 가능한 공고 없음</li>";
+  document.querySelectorAll(".legend li[data-id]").forEach(li => li.addEventListener("click", () => {
+    const m = markers[li.dataset.id];
+    if (m) { map.setView(m.getLatLng(), 16); m.openPopup(); window.scrollTo({top: 0, behavior: "smooth"}); }
+    else location.hash = li.dataset.id;
+  }));
+
+  document.getElementById("items").innerHTML = items.map((it, i) => {
+    const s = it.schedule || {}, L2 = it.links || {};
+    const labels = [...new Set((it.units || []).flatMap(u => (u.prices || []).map(p => p.label)))];
+    const units = (it.units || []).length ? `<h3>공급 유형 및 임대 조건</h3><div class="scroll"><table><tr><th>계층</th><th>타입</th><th>전용</th><th>호수</th>${labels.map(l => `<th>${esc(l)}</th>`).join("")}</tr>` +
+      it.units.map(u => `<tr><td>${esc(u.track)}</td><td>${esc(u.type)}</td><td>${esc(u.area)}</td><td>${esc(u.count)}</td>` +
+        labels.map(l => { const p = (u.prices || []).find(p => p.label === l); return `<td>${p ? esc(p.deposit) + "<br>" + esc(p.rent) : "-"}</td>`; }).join("") + "</tr>").join("") +
+      `</table></div><p class="muted">금액 칸의 위는 보증금, 아래는 월 임대료${it.units_note ? ". " + esc(it.units_note) : ""}</p>` : "";
+    const sched = [["청약 신청", s.apply], ["서류심사 대상 발표", s.announce], ["계약", s.contract], ["입주", s.move_in]].filter(x => x[1]);
+    const list = (t, a) => (a || []).length ? `<h3>${t}</h3><div class="box"><ul>${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+    const fps = (it.floorplans || []).length ? `<h3>평면도</h3><div class="gal">${it.floorplans.map(f => `<a href="${esc(f)}" target="_blank"><img loading="lazy" src="${esc(f)}" alt="${esc(it.name)} 평면도"></a>`).join("")}</div>` : "";
+    const links = [["공고 원문", L2.notice], ["청약 신청", L2.apply], ["단지 홈페이지", L2.homepage], ["카카오맵", L2.kakao]]
+      .filter(x => url(x[1])).map(x => `<a href="${url(x[1])}" target="_blank" rel="noopener">${x[0]}</a>`).join("");
+    return `<section class="item" id="${esc(it.id)}">
+      <h2>${num(i)} ${esc(it.name)}${it.new ? '<span class="tag">[신규]</span>' : ""}</h2>
+      <p class="sub">${esc(it.category)}, ${esc(it.address)}${it.station ? "<br>" + esc(it.station) : ""}</p>
+      ${sched.length ? `<h3>일정</h3><div class="scroll"><table>${sched.map(x => `<tr><th>${x[0]}</th><td class="wrap">${esc(x[1])}</td></tr>`).join("")}</table></div>` : ""}
+      ${list("신청 가능 여부", it.my_eligibility)}
+      ${units}
+      ${list("신청 자격", it.eligibility)}
+      ${list("참고 사항", it.notes)}
+      ${fps}
+      <div class="links">${links}</div>
+      <p class="muted">${esc(it.source)} 공고 ID ${esc(it.id)}, 처음 확인 ${esc(it.first_seen)}${it.loc_precision && it.loc_precision !== "주소" ? ", 지도 위치는 " + esc(it.loc_precision) : ""}</p>
+    </section>`;
+  }).join("");
+
+  const sw = d.seoulwide || [];
+  document.getElementById("seoulwide").innerHTML = sw.length ? `<section class="item"><h2>서울 전역 대상 공고</h2><p class="sub">구를 정하지 않고 서울 어디서나 신청하는 공고</p>` +
+    sw.map(x => `<h3>${url(x.link) ? `<a href="${url(x.link)}" target="_blank" rel="noopener">${esc(x.name)}</a>` : esc(x.name)}</h3>
+      <div class="scroll"><table><tr><th>청약 신청</th><td class="wrap">${esc(x.apply)}</td></tr><tr><th>요약</th><td class="wrap">${esc(x.summary)}</td></tr></table></div>`).join("") + "</section>" : "";
+
+  const c = d.checked || {};
+  document.getElementById("foot").innerHTML = `확인한 출처: ${esc((c.sources || []).join(", "))}` +
+    ((c.errors || []).length ? `<br>확인 실패: ${esc(c.errors.join(", "))}` : "") +
+    `<br>공고 원문이 최종 기준입니다. 지도 데이터 &copy; OpenStreetMap contributors`;
+  if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+}).catch(e => { document.getElementById("meta").textContent = "데이터를 불러오지 못했습니다: " + e; });
+}
+</script>
+</body>
+</html>
