@@ -61,6 +61,13 @@ for it in rep["items"]:
         if os.path.exists(src):
             shutil.copy(src, f"{DOCS}/fp/{name}"); out.append(f"fp/{name}"); keep.add(name)
     it["floorplans"] = out
+# 공실 단지: 처음 본 날짜를 이어받고 카카오맵 링크를 붙인다
+old_vac = {x["id"]: x.get("first_seen", TODAY) for x in old.get("vacancies", [])}
+for v in rep.get("vacancies", []):
+    v["first_seen"] = old_vac.get(v["id"], TODAY)
+    v["new"] = v["first_seen"] == TODAY
+    v["kakao"] = f"https://map.kakao.com/link/search/{urllib.parse.quote(v.get('address') or v['name'])}"
+    locate(v)
 for f in os.listdir(f"{DOCS}/fp"):
     if f not in keep: os.remove(f"{DOCS}/fp/{f}")
 
@@ -75,6 +82,8 @@ summary = {
     "new": [x for x in rep["items"] if x["new"]],
     "open_count": len(rep["items"]),
     "seoulwide_new": [x for x in rep.get("seoulwide", []) if x["id"] not in {y["id"] for y in old.get("seoulwide", [])}],
+    "vacancies_new": [x for x in rep.get("vacancies", []) if x["new"]],
+    "vacancy_count": len(rep.get("vacancies", [])),
 }
 json.dump(summary, open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "mail_summary.json"), "w"), ensure_ascii=False, indent=1)
 print(f"items {len(rep['items'])}, new {len(summary['new'])}, seoulwide {len(rep.get('seoulwide', []))}")

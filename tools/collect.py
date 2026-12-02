@@ -1,6 +1,12 @@
 """서초, 강남, 용산, 동작 공공임대 공고 수집기.
 사용: python3 collect.py OUTDIR
 출력: OUTDIR/candidates.json, OUTDIR/items/<id>/ (detail.txt, 첨부, 첨부 텍스트, 평면도 후보 jpg)
+candidates.json
+- relevant: 4개 구 언급이 있는 공고 후보
+- nationwide: 지역이 "전국"인 LH 청년, 전세임대 공고(서울 전역 공고 후보)
+- vacancies: 4개 구 청년안심주택, 사회주택 단지 중 공실 표시가 있는 곳
+- aggregator: 주거나침반 서울 목록 카드(누락 대조용)
+- dropped: 제목에 다른 구만 적혀 있거나 4개 구 언급이 없어 제외한 공고
 """
 import re, html, json, os, sys, time, subprocess, datetime as dt
 import pymupdf
@@ -16,6 +22,8 @@ DONG = {
     "동작구": "사당 상도 흑석 노량진 대방 신대방 동작동 장승배기 숭실대입구 남성역",
 }
 SOCO_GU = {"01": "강남구", "12": "동작구", "15": "서초구", "21": "용산구"}
+ALL_GU = ("종로구 중구 용산구 성동구 광진구 동대문구 중랑구 성북구 강북구 도봉구 노원구 은평구 서대문구 마포구 양천구 "
+          "강서구 구로구 금천구 영등포구 동작구 관악구 서초구 강남구 송파구 강동구").split()
 os.makedirs(f"{OUT}/items", exist_ok=True)
 log = []
 
@@ -58,15 +66,28 @@ def gu_hits(text):
     return hits
 
 
-def soco_complexes():
-    """청년안심주택 단지 목록(4개 구): 이름, 코드, 주소, 보증금과 월세 범위, 홈페이지"""
+def soco_complexes(kind):
+    """서울시 단지 전체 목록. kind=youth(청년안심주택) 또는 soHouse(사회주택). 공실 표시(silYn, statusCnt) 포함"""
+    base = {"youth": ("youth", "yohome", "yoHomeListJson", "400002"), "soHouse": ("soHouse", "sohome", "soHomeListJson", "300006")}[kind]
     out = []
-    for code in SOCO_GU:
-        raw = get("https://soco.seoul.go.kr/youth/pgm/home/yohome/maplist.json", data=f"searchAdresGu={code}",
-                  ref="https://soco.seoul.go.kr/youth/pgm/home/yohome/list.do?menuNo=400002")
-        try: out += json.loads(raw)["mapResultList"]
-        except Exception as e: log.append(f"soco 단지목록 {code} 실패: {e}")
+    for page in (1, 2, 3):
+        raw = get(f"https://soco.seoul.go.kr/{base[0]}/pgm/home/{base[1]}/{base[2]}.json",
+                  data=f"pageNum={page}&rowCount=100&searchAdresGu=",
+                  ref=f"https://soco.seoul.go.kr/{base[0]}/pgm/home/{base[1]}/list.do?menuNo={base[3]}")
+        try: rows = json.loads(raw)["resultList"]
+        except Exception as e:
+            log.append(f"{kind} 단지목록 p{page} 실패: {e}"); break
+        out += rows
+        if len(rows) < 100: break
+    for x in out:
+        x["url"] = f"https://soco.seoul.go.kr/{base[0]}/pgm/home/{base[1]}/view.do?menuNo={base[3]}&homeCode={x['homeCode']}"
     return out
+
+
+def other_gu_only(title):
+    """제목에 4개 구가 아닌 구 이름만 있으면 True(첨부를 받지 않고 제외)"""
+    named = [g for g in ALL_GU if g in title and not (g == "중구" and re.search(r"[가-힣]중구", title))]
+    return bool(named) and not any(g in title for g in GU)
 
 
 def norm(s): return re.sub(r"[\s()\[\]·.,]", "", s or "")
@@ -86,7 +107,25 @@ for cp in range(1, 4):
         if status == "모집중" or (posted and (TODAY - posted).days <= 14):
             cands.append({"id": f"SH-{link.group(2)}", "source": "SH", "type": tds[1], "title": title,
                           "posted": str(posted), "list_status": status, "url": link.group(1)})
-log.append(f"SH 목록 후보 {sum(c['source'] == 'SH' for c in cands)}건")
+log.append(f"SH 주거포털 목록 후보 {sum(c['source'] == 'SH' for c in cands)}건")
+
+# 1-2) SH 공지 게시판: 주거포털에 안 올라오는 특화형 매입임대, 사회주택, 잔여세대 모집 등. 제목에 "모집"이 들어간 최근 45일 글
+SKIP_TITLE = r"채용|당첨|발표|결과|합격|면접|상가|입찰|매각|분양|용지|어린이집|선정|계약체결|계약 ?안내|심사서류|서류 ?제출 ?안내|돌보미|운영기관 모집|사업자 모집|위원"
+n0 = len(cands)
+for page in range(1, 6):
+    s = get("https://www.i-sh.co.kr/main/lay2/program/S1T294C295/www/brd/m_241/list.do", data=f"page={page}&srchTp=0&srchWord=%EB%AA%A8%EC%A7%91")
+    rows = [r for r in re.findall(r"<tr[^>]*>(.*?)</tr>", s, re.S) if "getDetailView" in r]
+    old = False
+    for r in rows:
+        seq = re.search(r"getDetailView\('(\d+)'", r).group(1)
+        tds = [clean(x) for x in re.findall(r"<td[^>]*>(.*?)</td>", r, re.S)]
+        title, dept, posted = tds[1], tds[2], d(tds[3])
+        if posted and (TODAY - posted).days > 45: old = True; continue
+        if re.search(SKIP_TITLE, title): continue
+        cands.append({"id": f"SH-{seq}", "source": "SH", "type": "SH 공지", "title": title, "posted": str(posted), "dept": dept,
+                      "url": f"https://www.i-sh.co.kr/main/lay2/program/S1T294C295/www/brd/m_241/view.do?seq={seq}"})
+    if old or not rows: break
+log.append(f"SH 공지 게시판 후보 {len(cands) - n0}건(중복 포함)")
 
 # 2) LH: 청약플러스 임대 공고, 최근 90일을 10일 단위로 조회(목록이 50건까지만 나옴).
 #    지역이 서울특별시인 공고와, 지역이 "전국"으로 표시된 서울지역본부 공고를 모두 본다. 마감 아닌 것만.
@@ -100,9 +139,10 @@ for r in lh_rows:
     tds = [clean(x) for x in re.findall(r"<td[^>]*>(.*?)</td>", r, re.S)]
     ids = re.search(r'data-id1="(\d+)" data-id2="(\d+)" data-id3="(\d+)" data-id4="(\d+)"', r)
     if len(tds) < 8 or not ids or tds[7] == "접수마감": continue
-    if not ("서울" in tds[3] or (tds[3] == "전국" and "서울" in tds[2])): continue
+    nationwide = tds[3] == "전국" and "서울" not in tds[2] and ("청년" in tds[2] or "전세임대" in tds[1]) and not re.search(r"상가|용지", tds[1] + tds[2])
+    if not ("서울" in tds[3] or (tds[3] == "전국" and "서울" in tds[2]) or nationwide): continue
     p, c, u, a = ids.groups()
-    cands.append({"id": f"LH-{p}", "source": "LH", "type": tds[1], "title": re.sub(r"\s*\d+일전$", "", tds[2]),
+    cands.append({"id": f"LH-{p}", "source": "LH", "type": tds[1], "title": re.sub(r"\s*\d+일전$", "", tds[2]), "nationwide": nationwide,
                   "posted": str(d(tds[5])), "deadline_list": str(d(tds[6])), "list_status": tds[7],
                   "url": f"https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId={p}&ccrCnntSysDsCd={c}&uppAisTpCd={u}&aisTpCd={a}&mi=1026"})
 
@@ -151,8 +191,12 @@ def floorplan_pages(doc):
     return [i for _, i in sorted(sc, reverse=True)[:4]]
 
 
-COMPLEXES = soco_complexes()
+COMPLEXES = soco_complexes("youth")
+SOCIAL = soco_complexes("soHouse")
+dropped = []
 for c in cands:
+    if c["source"] != "청년안심주택" and not c.get("nationwide") and other_gu_only(c["title"]):
+        c["gu_hits"], c["drop_reason"] = {}, "제목에 다른 구만 있음"; continue
     folder = f"{OUT}/items/{c['id']}"
     os.makedirs(folder, exist_ok=True)
     s = get(c["url"], t=40)
@@ -192,10 +236,12 @@ for c in cands:
         if not cx:
             cx = next((x for x in COMPLEXES if norm(x.get("adresDetail")) and norm(x["adresDetail"]) in norm(c["title"])), None)
         if cx:
-            cu = f"https://soco.seoul.go.kr/youth/pgm/home/yohome/view.do?menuNo=400002&homeCode={cx['homeCode']}"
+            cu = cx["url"]
             cs = get(cu)
             open(f"{folder}/complex.txt", "w").write(clean(cs))
-            c["complex"] = {"name": cx["homeName"], "url": cu, "address": f"서울 {cx['adres']}", "homepage": cx.get("homepage"),
+            hp = re.search(r"홈페이지 : (https?://\S+)", clean(cs))
+            c["complex"] = {"name": cx["homeName"], "url": cu, "address": ("" if cx["adres"].startswith("서울") else "서울 ") + cx["adres"],
+                            "homepage": hp.group(1) if hp else None, "vacancy_flag": cx.get("silYn"),
                             "subway": cx.get("optionSubway"), "deposit": f"{cx.get('fnMoneyDepositLow')}~{cx.get('fnMoneyDepositHigh')}",
                             "rent": f"{cx.get('fnMoneyRentalLow')}~{cx.get('fnMoneyRentalHigh')}", "txt": f"{folder}/complex.txt"}
             for k, (src, alt) in enumerate(re.findall(r'src="(/cohome/cmmn/file/fileDown\.do\?[^"]+)"\s+alt="([^"]*평면도[^"]*)"', cs)[:12]):
@@ -215,11 +261,37 @@ for c in cands:
         else:
             log.append(f"{c['id']} 단지별 정보 매칭 실패")
 
-rel = [c for c in cands if c["gu_hits"]]
-json.dump({"date": str(TODAY), "relevant": rel,
-           "dropped_no_target_gu": [{k: c[k] for k in ("id", "source", "type", "title", "url")} for c in cands if not c["gu_hits"]],
+# 공실: 4개 구 청년안심주택(silYn=Y), 사회주택(statusCnt>0) 단지 페이지 저장
+vac = []
+for kind, L in (("청년안심주택", COMPLEXES), ("사회주택", SOCIAL)):
+    for x in L:
+        if x.get("adresGu") not in GU: continue
+        if not (x.get("silYn") == "Y" or (x.get("statusCnt") or 0) > 0): continue
+        folder = f"{OUT}/vacancy/{x['homeCode']}"
+        os.makedirs(folder, exist_ok=True)
+        open(f"{folder}/complex.txt", "w").write(clean(get(x["url"])))
+        vac.append({"id": f"VAC-{x['homeCode']}", "kind": kind, "name": x["homeName"].strip(), "gu": x["adresGu"],
+                    "address": f"서울 {x['adres']}".replace("서울 서울", "서울"), "vacant": x.get("statusCnt"), "silYn": x.get("silYn"),
+                    "gender": {"99": "제한없음", "01": "남성전용", "02": "여성전용"}.get(str(x.get("movinHoman")), str(x.get("movinHoman"))),
+                    "deposit": f"{x.get('fnMoneyDepositLow')}~{x.get('fnMoneyDepositHigh')}", "rent": f"{x.get('fnMoneyRentalLow')}~{x.get('fnMoneyRentalHigh')}",
+                    "url": x["url"], "txt": f"{folder}/complex.txt"})
+
+# 주거나침반 서울 목록 카드(누락 대조용)
+agg = []
+s = get("https://jugeo.co.kr/region/seoul")
+for u, t in re.findall(r'<a[^>]*href="(/announcements/[0-9a-f-]{36})"[^>]*>(.*?)</a>', s, re.S):
+    if all(a["url"] != "https://jugeo.co.kr" + u for a in agg):
+        agg.append({"url": "https://jugeo.co.kr" + u, "text": clean(t)[:300]})
+
+rel = [c for c in cands if c.get("gu_hits") and not c.get("nationwide")]
+nat = [c for c in cands if c.get("nationwide") and "detail_txt" in c]
+json.dump({"date": str(TODAY), "relevant": rel, "nationwide": nat, "vacancies": vac, "aggregator": agg,
+           "dropped": [{k: c.get(k) for k in ("id", "source", "type", "title", "url", "drop_reason")} for c in cands
+                       if not c.get("gu_hits") and not c.get("nationwide")],
            "log": log}, open(f"{OUT}/candidates.json", "w"), ensure_ascii=False, indent=1)
-print(f"후보 {len(cands)}건, 4개 구 관련 {len(rel)}건 -> {OUT}/candidates.json")
+print(f"후보 {len(cands)}건, 4개 구 관련 {len(rel)}건, 전국 {len(nat)}건, 공실 단지 {len(vac)}곳, 대조 카드 {len(agg)}건 -> {OUT}/candidates.json")
 print("로그:", log)
-for c in rel:
-    print(f"- {c['id']} [{c['type']}] {c['title'][:60]} | 구: {list(c['gu_hits'])} | 첨부 {len([f for f in c['files'] if 'path' in f])} | 평면도 {len(c['floorplans'])}")
+for c in rel + nat:
+    print(f"- {c['id']} [{c['type']}] {c['title'][:60]} | 구: {list(c.get('gu_hits', {}))} | 첨부 {len([f for f in c['files'] if 'path' in f])} | 평면도 {len(c['floorplans'])}")
+for v in vac:
+    print(f"- 공실 {v['kind']} {v['name']} ({v['gu']}) 공실 {v['vacant']} {v['gender']}")

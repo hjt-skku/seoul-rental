@@ -66,11 +66,11 @@
     "fp/SOCO-6886_1.jpg"
    ],
    "summary": "청년 일반 2세대, 20.87㎡ 원룸, 보증금 8,640만~1억800만, 월세 49만~59만",
-   "first_seen": "2026-12-02",
-   "new": true,
    "lat": 37.5548238,
    "lon": 126.9722165,
-   "loc_precision": "서울역 기준 근사"
+   "loc_precision": "서울역 기준 근사",
+   "first_seen": "2026-12-02",
+   "new": true
   },
   {
    "id": "SOCO-6917",
@@ -211,11 +211,11 @@
     "fp/SOCO-6917_2.jpg"
    ],
    "summary": "청년 62세대(특별 22, 일반 40), 20㎡ 원룸, 보증금 1억3,100만~2억800만, 월세 32만~62만",
-   "first_seen": "2026-12-02",
-   "new": true,
    "lat": 37.4882466,
    "lon": 126.9822846,
-   "loc_precision": "총신대입구(이수)역 기준 근사"
+   "loc_precision": "총신대입구(이수)역 기준 근사",
+   "first_seen": "2026-12-02",
+   "new": true
   }
  ],
  "seoulwide": [
@@ -227,39 +227,35 @@
    "link": "https://www.i-sh.co.kr/main/lay2/program/S1T294C295/www/brd/m_241/view.do?seq=313843"
   }
  ],
- "excluded": [
-  {
-   "id": "LH-2015122300021086",
-   "reason": "LH 서울지역본부 일반 매입임대 예비입주자(서초구 1인 가구 30세대): 해당 구 주민등록자만 신청 가능"
-  },
-  {
-   "id": "SOCO-6881",
-   "reason": "신대방삼거리역 골드타워 추가모집: 11.30 청약 마감"
-  },
-  {
-   "id": "SH-313610",
-   "reason": "SH 영구임대 예비입주자: 수급자 등 대상"
-  },
-  {
-   "id": "LH-2015122300021109",
-   "reason": "LH 서울 영구임대 예비입주자: 수급자 등 대상"
-  },
-  {
-   "id": "SH-313268",
-   "reason": "동작구 홀몸어르신 주택: 고령자 대상"
-  },
-  {
-   "id": "SH-314150",
-   "reason": "자립준비청년 매입임대 우선공급: 자립준비청년 대상"
-  }
- ],
  "checked": {
   "sources": [
-   "SH(서울주거포털)",
+   "SH(서울주거포털, 공지 게시판)",
    "LH청약플러스",
-   "서울시 청년안심주택"
+   "서울시 청년안심주택",
+   "서울시 사회주택",
+   "주거나침반 대조"
   ],
   "errors": []
  },
- "updated": "2026-12-02 10:46"
+ "vacancies": [
+  {
+   "id": "VAC-20000539",
+   "kind": "사회주택",
+   "name": "대치 스페이스",
+   "gu": "강남구",
+   "address": "서울 강남구 삼성로 414",
+   "vacant": 4,
+   "summary": "서울 거주 만 39세 이하 무주택 1인 가구, 소득 120% 이하. 현재 남성 셰어형 302-1호(2인 1실 셰어, 13.54㎡, 주방과 화장실 2인 공유) 모집 중. 보증금 4,000만원(청년 무이자 대출 3,000만원 가능), 월세 44만6,900원, 관리비 6만6,877원",
+   "how": "운영사 전화 010-5753-7028로 방문 투어와 입주 문의",
+   "url": "https://soco.seoul.go.kr/soHouse/pgm/home/sohome/view.do?menuNo=300006&homeCode=20000539",
+   "homepage": "https://ghp.kr/sub/properties/properties_view.asp?idx=5649",
+   "first_seen": "2026-12-02",
+   "new": true,
+   "kakao": "https://map.kakao.com/link/search/%EC%84%9C%EC%9A%B8%20%EA%B0%95%EB%82%A8%EA%B5%AC%20%EC%82%BC%EC%84%B1%EB%A1%9C%20414",
+   "lat": 37.5159904,
+   "lon": 127.0518277,
+   "loc_precision": "동 기준 근사"
+  }
+ ],
+ "updated": "2026-12-02 11:29"
 }

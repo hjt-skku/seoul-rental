@@ -18,6 +18,7 @@ h1{font-size:22px;line-height:1.3;margin:0 0 4px}
 .pin{display:flex;align-items:center;gap:3px;white-space:nowrap;font-weight:700;font-size:15px;color:#000;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
 .pin i{width:12px;height:12px;border-radius:50%;background:var(--acc);border:2px solid #fff;box-shadow:0 0 0 1px var(--acc)}
 .pin.approx i{background:#fff;border:2px dashed var(--acc);box-shadow:none}
+.pin.vac i{background:#fff;border:2px solid #333;border-radius:2px;box-shadow:none}
 .kpop{background:#fff;border:1px solid #bbb;padding:8px 10px;font-size:13px;line-height:1.5;width:230px;white-space:normal;box-shadow:0 2px 6px rgba(0,0,0,.2)}
 .kpop a{color:var(--acc)}
 main{padding:6px max(4vw,14px) 40px;max-width:980px}
@@ -54,6 +55,7 @@ footer{padding:16px max(4vw,14px) 40px;color:var(--sub);font-size:12px}
 <main>
 <ol class="legend" id="legend"></ol>
 <div id="items"></div>
+<div id="vacancies"></div>
 <div id="seoulwide"></div>
 </main>
 <footer id="foot"></footer>
@@ -67,9 +69,10 @@ const url = s => /^https?:\/\//.test(s || "") ? esc(s) : "";
 const KAKAO_KEY = "28c87922053d8743874391277452a268";
 const focusFns = {};
 let mapName = "OpenStreetMap contributors";
-const popHtml = (it, i, approx) => `<b>${num(i)} ${esc(it.name)}</b><br>${esc(it.category)}<br>청약 ${esc(it.schedule?.apply || "")}` +
+const popHtml = (it, i, approx) => (it.vac ? `<b>공실 ${esc(it.name)}</b><br>${esc(it.kind)}, ${esc(it.summary || "")}` : `<b>${num(i)} ${esc(it.name)}</b><br>${esc(it.category)}<br>청약 ${esc(it.schedule?.apply || "")}`) +
   (approx ? `<br><span class="muted">위치는 ${esc(it.loc_precision)}</span>` : "") + `<br><a href="#${esc(it.id)}">상세 보기</a>`;
-const pinHtml = (i, approx) => `<div class="pin${approx ? " approx" : ""}"><i></i>${num(i)}</div>`;
+const label = (it, i) => it.vac ? "공실" : num(i);
+const pinHtml = (i, approx, it) => `<div class="pin${approx ? " approx" : ""}${it && it.vac ? " vac" : ""}"><i></i>${it ? label(it, i) : num(i)}</div>`;
 
 // 카카오 지도: 주소로 정확한 좌표를 찾고, 못 찾으면 단지명 검색, 그래도 없으면 data.json 좌표(근사)를 쓴다
 function loadKakao() {
@@ -91,7 +94,7 @@ function kakaoMap(items) {
   const geo = new K.services.Geocoder(), ps = new K.services.Places(), OK = K.services.Status.OK;
   const place = (it, i, lat, lon, exact) => {
     const pos = new K.LatLng(lat, lon), el = document.createElement("div");
-    el.innerHTML = pinHtml(i, !exact); el.style.cursor = "pointer";
+    el.innerHTML = pinHtml(i, !exact, it); el.style.cursor = "pointer";
     const open = () => {
       const box = document.createElement("div"); box.className = "kpop";
       box.innerHTML = popHtml(it, i, !exact); pop.setContent(box); pop.setPosition(pos); pop.setMap(map);
@@ -120,7 +123,7 @@ function osmMap(items) {
   items.forEach((it, i) => {
     if (!it.lat) return;
     const approx = (it.loc_precision || "") !== "주소";
-    const m = L.marker([it.lat, it.lon], {icon: L.divIcon({className: "", iconSize: [0, 0], html: pinHtml(i, approx)})}).addTo(map);
+    const m = L.marker([it.lat, it.lon], {icon: L.divIcon({className: "", iconSize: [0, 0], html: pinHtml(i, approx, it)})}).addTo(map);
     m.bindPopup(popHtml(it, i, approx));
     focusFns[it.id] = () => { map.setView(m.getLatLng(), 16); m.openPopup(); };
     pts.push([it.lat, it.lon]);
@@ -169,6 +172,13 @@ fetch("data.json", {cache: "no-store"}).then(r => r.json()).then(d => {
     </section>`;
   }).join("");
 
+  const vs = d.vacancies || [];
+  document.getElementById("vacancies").innerHTML = vs.length ? `<section class="item"><h2>공실이 있는 단지</h2><p class="sub">모집공고 없이 단지 정보에 공실로 표시된 곳. 선착순이나 상시 계약이라 운영사에 바로 문의해야 함</p>` +
+    vs.map(v => `<h3 id="${esc(v.id)}">${esc(v.name)}${v.new ? " [신규]" : ""}</h3>
+      <div class="scroll"><table><tr><th>구분</th><td class="wrap">${esc(v.kind)}, ${esc(v.gu)}, 공실 ${esc(v.vacant ?? "-")}</td></tr>
+      <tr><th>요약</th><td class="wrap">${esc(v.summary || "")}</td></tr>
+      ${v.how ? `<tr><th>신청 방법</th><td class="wrap">${esc(v.how)}</td></tr>` : ""}</table></div>
+      <div class="links">${url(v.url) ? `<a href="${url(v.url)}" target="_blank" rel="noopener">단지 정보</a>` : ""}${url(v.homepage) ? `<a href="${url(v.homepage)}" target="_blank" rel="noopener">운영사 홈페이지</a>` : ""}${url(v.kakao) ? `<a href="${url(v.kakao)}" target="_blank" rel="noopener">카카오맵</a>` : ""}</div>`).join("") + "</section>" : "";
   const sw = d.seoulwide || [];
   document.getElementById("seoulwide").innerHTML = sw.length ? `<section class="item"><h2>서울 전역 대상 공고</h2><p class="sub">구를 정하지 않고 서울 어디서나 신청하는 공고</p>` +
     sw.map(x => `<h3>${url(x.link) ? `<a href="${url(x.link)}" target="_blank" rel="noopener">${esc(x.name)}</a>` : esc(x.name)}</h3>
@@ -179,7 +189,9 @@ fetch("data.json", {cache: "no-store"}).then(r => r.json()).then(d => {
     ((c.errors || []).length ? `<br>확인 실패: ${esc(c.errors.join(", "))}` : "") +
     `<br>공고 원문이 최종 기준입니다. 지도 ${mapName === "Kakao" ? "Kakao" : "&copy; OpenStreetMap contributors"}`;
   if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
-  loadKakao().then(() => kakaoMap(items)).catch(() => osmMap(items)).finally(foot);
+  const vacs = (d.vacancies || []).map(v => ({...v, vac: true}));
+  const all = items.concat(vacs);
+  loadKakao().then(() => kakaoMap(all)).catch(() => osmMap(all)).finally(foot);
 }).catch(e => { document.getElementById("meta").textContent = "데이터를 불러오지 못했습니다: " + e; });
 }
 </script>

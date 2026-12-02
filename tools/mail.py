@@ -17,7 +17,8 @@ def line(x):
     return f"{x['name']} ({x['gu']}, {x['category']}) | 청약 {x['schedule'].get('apply', '-')} | {x.get('summary', '')}"
 
 
-subject = f"[임대주택] {summ['date']} 신규 {len(new)}건" + (f", 서울 전역 신규 {len(sw_new)}건" if sw_new else "")
+subject = f"[임대주택] {summ['date']} 신규 {len(new)}건" + (f", 서울 전역 신규 {len(sw_new)}건" if sw_new else "") + \
+    (f", 새 공실 {len(summ.get('vacancies_new', []))}곳" if summ.get("vacancies_new") else "")
 txt = [f"서초, 강남, 용산, 동작 공공임대 {summ['date']}", f"지도와 상세: {PAGE}", ""]
 h = [f'<div style="font-family:sans-serif;font-size:15px;line-height:1.6;color:#111">',
      f'<p>서초, 강남, 용산, 동작 공공임대 {e(summ["date"])}<br><a href="{PAGE}">지도와 상세 보기</a></p>']
@@ -41,6 +42,11 @@ if rest:
 if sw_new:
     txt += ["", "서울 전역 대상 신규"] + [f"- {x['name']} | {x['apply']}" for x in sw_new]
     h.append("<p>서울 전역 대상 신규</p><ul>" + "".join(f"<li>{e(x['name'])}, {e(x['apply'])}</li>" for x in sw_new) + "</ul>")
+vn = summ.get("vacancies_new", [])
+if vn:
+    txt += ["", f"새로 공실이 난 단지 {len(vn)}곳(선착순 또는 상시 계약)"] + [f"- {x['name']} ({x['gu']}, {x['kind']}) | {x.get('summary', '')}" for x in vn]
+    h.append(f"<p>새로 공실이 난 단지 {len(vn)}곳(선착순 또는 상시 계약)</p><ul>" +
+             "".join(f'<li><a href="{PAGE}#{e(x["id"])}">{e(x["name"])}</a> ({e(x["gu"])}, {e(x["kind"])})<br>{e(x.get("summary", ""))}</li>' for x in vn) + "</ul>")
 err = data.get("checked", {}).get("errors", [])
 if err:
     txt += ["", "확인 실패: " + ", ".join(err)]

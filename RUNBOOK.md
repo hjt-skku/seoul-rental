@@ -11,8 +11,17 @@ pip install --break-system-packages -q pymupdf
 python3 -W ignore tools/collect.py /tmp/work
 ```
 
-- 출처: 서울주거포털 SH 공공임대 목록(상태 포함), LH청약플러스 임대 공고(서울 및 "전국"으로 표시된 서울지역본부 공고),
-  서울시 청년안심주택(soco) 4개 구 모집공고와 단지별 정보.
+- 출처
+  - SH: 서울주거포털 SH 공공임대 목록(상태 포함), SH 공지 게시판의 "모집" 글(특화형 매입임대, 사회주택, 잔여세대 등 주거포털에 없는 공고)
+  - LH: LH청약플러스 임대 공고(서울, "전국"으로 표시된 서울지역본부 공고, 전국 단위 청년 및 전세임대 공고)
+  - 서울시 청년안심주택(soco): 4개 구 모집공고, 단지별 정보(타입별 금액, 평면도, 공실 표시)
+  - 서울시 사회주택(soco soHouse): 4개 구 단지의 공실 수
+  - 주거나침반(jugeo.co.kr) 서울 목록: 누락 대조용
+- `candidates.json`
+  - `relevant`: 4개 구 언급이 있는 공고. `nationwide`: 전국 단위 청년, 전세임대 공고(서울 전역 칸 후보)
+  - `vacancies`: 4개 구 청년안심주택, 사회주택 중 공실 표시가 있는 단지(`vacancy/<homeCode>/complex.txt`)
+  - `aggregator`: 주거나침반 카드. 4개 구 공고인데 `relevant`에 없으면 원문을 확인한다
+  - `dropped`: 제목에 다른 구만 있거나 4개 구 언급이 없어 뺀 공고
 - `/tmp/work/candidates.json`의 `relevant`가 4개 구 언급이 있는 후보다. `gu_hits.문맥`으로 실제 단지 위치인지 확인한다
   (문의처 주소, 다른 구 단지 목록에 섞인 언급은 제외).
 - 공고마다 `items/<id>/detail.txt`(공고 페이지 본문), 첨부 텍스트(`f*.pdf.txt`, `f*.xlsx.txt`),
@@ -29,6 +38,7 @@ python3 -W ignore tools/collect.py /tmp/work
   - 대상자 조건(예약 작업 프롬프트)으로 신청할 수 있는 공급 계층이 하나라도 있는가.
     신혼부부, 고령자, 수급자 전용처럼 보이는 공고도 청년이나 1인 가구 계층이 섞여 있을 수 있으니 공급 표를 끝까지 본다.
 - 구를 정하지 않는 서울 전역 공고(보증금지원형 장기안심주택, 전세임대 등)는 `seoulwide`에 한 줄로 넣는다.
+- 공실 단지는 `complex.txt`로 신청 방법과 대상(성별 전용, 청년 전용 등)을 확인해 대상자가 들어갈 수 있는 곳만 `vacancies`에 넣는다.
 
 ## 3. report.json 형식
 
@@ -57,6 +67,8 @@ python3 -W ignore tools/collect.py /tmp/work
   "lat": null, "lon": null
  }],
  "seoulwide": [{"id": "SH-313843", "name": "...", "apply": "...", "summary": "...", "link": "..."}],
+ "vacancies": [{"id": "VAC-20000539", "kind": "사회주택", "name": "...", "gu": "강남구", "address": "...", "vacant": 4,
+                "summary": "대상, 방 형태, 보증금과 월세", "how": "운영사 연락처나 신청 방법", "url": "단지 정보 URL", "homepage": "운영사 URL"}],
  "checked": {"sources": ["SH", "LH", "청년안심주택"], "errors": []}
 }
 ```
