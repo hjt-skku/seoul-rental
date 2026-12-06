@@ -8,7 +8,7 @@ candidates.json
 - aggregator: 주거나침반 서울 목록 카드(누락 대조용)
 - dropped: 제목에 다른 구만 적혀 있거나 4개 구 언급이 없어 제외한 공고
 """
-import re, html, json, os, sys, time, subprocess, datetime as dt
+import re, html, json, os, io, sys, time, subprocess, tempfile, urllib.parse, datetime as dt
 import pymupdf
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "work"
@@ -28,17 +28,54 @@ os.makedirs(f"{OUT}/items", exist_ok=True)
 log = []
 
 
+host_fail = {}  # 호스트별 연속 실패 수
+
+
 def get(url, data=None, ref=None, binary=False, t=40):
-    cmd = ["curl", "-sL", "-A", UA, "--max-time", str(t)]
+    """curl로 받는다. 실행 환경의 프록시 터널이 잠깐씩 끊겨(curl 35, 56, 빈 응답) 간격을 늘려 가며 재시도한다.
+    curl 종료 코드 0, HTTP 2xx, 200바이트 초과일 때만 성공으로 본다. 실패하면 사유를 log에 남기고 마지막 응답을 돌려준다.
+    같은 호스트가 연달아 3번 넘게 실패하면(사이트 다운) 전체 시간이 길어지지 않게 재시도를 줄인다."""
+    host = urllib.parse.urlsplit(url).hostname
+    fd, tmp = tempfile.mkstemp(); os.close(fd)
+    cmd = ["curl", "-sSL", "-A", UA, "--max-time", str(t), "--connect-timeout", "20", "-o", tmp, "-w", "%{http_code}"]
     if ref: cmd += ["-e", ref]
     if data is not None: cmd += ["-X", "POST", "--data", data]
-    for attempt in range(4):
+    waits = [3, 8, 20, 45] if host_fail.get(host, 0) < 3 else [5]
+    for i in range(len(waits) + 1):
         r = subprocess.run(cmd + [url], capture_output=True)
-        if len(r.stdout) > 200: break
-        time.sleep(3)
+        code = r.stdout.decode().strip()[-3:]
+        body = open(tmp, "rb").read()
+        if r.returncode == 0 and code.startswith("2") and len(body) > 200:
+            host_fail[host] = 0
+            break
+        why = (f"curl {r.returncode}: {r.stderr.decode('utf-8', 'ignore').strip()[:80]}" if r.returncode
+               else f"HTTP {code}, {len(body)}바이트")
+        if i < len(waits): time.sleep(waits[i])
     else:
-        log.append(f"접속 실패: {url[:120]}")
-    return r.stdout if binary else r.stdout.decode("utf-8", "ignore")
+        host_fail[host] = host_fail.get(host, 0) + 1
+        log.append(f"접속 실패({why}, {len(waits) + 1}회 시도): {url[:120]}")
+    os.remove(tmp)
+    return body if binary else body.decode("utf-8", "ignore")
+
+
+def get_checked(url, check, **kw):
+    """첨부나 이미지처럼 내용이 온전해야 하는 파일. check(b)가 예외를 내면(전송 중 잘린 파일 등) 잠시 뒤 한 번 더 받는다."""
+    b = get(url, binary=True, **kw)
+    try:
+        check(b)
+    except Exception:
+        time.sleep(10)
+        b = get(url, binary=True, **kw)
+    return b
+
+
+def check_file(ext):
+    def pdf(b):  # pymupdf는 잘린 PDF도 복구해 열어 버리므로 끝 표시(%%EOF)를 따로 본다
+        assert b.startswith(b"%PDF") and b"%%EOF" in b[-4096:], "PDF가 끝까지 오지 않음"
+        pymupdf.open(stream=b, filetype="pdf")
+    if ext == "pdf": return pdf
+    if ext in ("xlsx", "xls"): return lambda b: __import__("openpyxl").load_workbook(io.BytesIO(b), read_only=True)
+    return lambda b: __import__("PIL.Image").Image.open(io.BytesIO(b)).load()
 
 
 def clean(s):
@@ -207,7 +244,7 @@ for c in cands:
     for k, (name, url) in enumerate(attachments(c, s)[:8]):
         ext = name.lower().rsplit(".", 1)[-1] if "." in name else ""
         if ext not in ("pdf", "xlsx", "xls"): c["files"].append({"name": name, "url": url, "skipped": True}); continue
-        b = get(url, ref=c["url"], binary=True, t=90)
+        b = get_checked(url, check_file(ext), ref=c["url"], t=90)
         path = f"{folder}/f{k}.{ext}"
         open(path, "wb").write(b)
         info = {"name": name, "url": url, "path": path, "bytes": len(b)}
@@ -228,6 +265,7 @@ for c in cands:
             alltext += " " + txt
         except Exception as e:
             info["error"] = str(e)[:200]
+            log.append(f"{c['id']} 첨부 해석 실패({name[:40]}, {len(b)}바이트): {str(e)[:80]}")
         c["files"].append(info)
     c["gu_hits"] = gu_hits(alltext) if c["source"] != "청년안심주택" else {c["gu"]: {"구명": 1, "동명": []}}
     if c["source"] == "청년안심주택":
@@ -245,7 +283,7 @@ for c in cands:
                             "subway": cx.get("optionSubway"), "deposit": f"{cx.get('fnMoneyDepositLow')}~{cx.get('fnMoneyDepositHigh')}",
                             "rent": f"{cx.get('fnMoneyRentalLow')}~{cx.get('fnMoneyRentalHigh')}", "txt": f"{folder}/complex.txt"}
             for k, (src, alt) in enumerate(re.findall(r'src="(/cohome/cmmn/file/fileDown\.do\?[^"]+)"\s+alt="([^"]*평면도[^"]*)"', cs)[:12]):
-                b = get("https://soco.seoul.go.kr" + html.unescape(src), ref=cu, binary=True)
+                b = get_checked("https://soco.seoul.go.kr" + html.unescape(src), check_file("img"), ref=cu)
                 jp = f"{folder}/fp_cx{k}.jpg"
                 try:
                     from PIL import Image
