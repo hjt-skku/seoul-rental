@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-12 01:07",
+ "updated": "2026-12-12 08:30",
  "items": [
   {
    "id": "GB-21573",
@@ -90,9 +90,9 @@
    ],
    "lat": 37.5418566,
    "lon": 126.969407,
+   "loc_precision": "동 기준 근사",
    "first_seen": "2026-12-11",
-   "new": false,
-   "loc_precision": "동 기준 근사"
+   "new": false
   }
  ],
  "seoulwide": [
