@@ -5,10 +5,11 @@ candidates.json
 - relevant: 4개 구 언급이 있는 공고 후보
 - nationwide: 지역이 "전국"인 LH 청년, 전세임대 공고(서울 전역 공고 후보)
 - vacancies: 4개 구 청년안심주택, 사회주택 단지 중 공실 표시가 있는 곳
+  (GB-: 고방 공고 DB, OP-: 운영사 홈페이지 게시판. 공고가 이미지뿐이면 notice_*.jpg로 저장)
 - aggregator: 주거나침반 서울 목록 카드(누락 대조용)
 - dropped: 제목에 다른 구만 적혀 있거나 4개 구 언급이 없어 제외한 공고
 """
-import re, html, json, os, io, sys, time, subprocess, tempfile, urllib.parse, datetime as dt
+import re, html, json, os, io, sys, time, hashlib, threading, subprocess, tempfile, urllib.parse, datetime as dt
 import pymupdf
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "work"
@@ -228,8 +229,191 @@ def floorplan_pages(doc):
     return [i for _, i in sorted(sc, reverse=True)[:4]]
 
 
+def save_complex(c, cx, folder):
+    """단지별 정보 페이지: 주소, 타입별 보증금과 월세 표, 평면도 이미지"""
+    cu = cx["url"]
+    cs = get(cu)
+    open(f"{folder}/complex.txt", "w").write(clean(cs))
+    hp = re.search(r"홈페이지 : (https?://\S+)", clean(cs))
+    c["complex"] = {"name": cx["homeName"], "url": cu, "address": ("" if cx["adres"].startswith("서울") else "서울 ") + cx["adres"],
+                    "homepage": hp.group(1) if hp else None, "vacancy_flag": cx.get("silYn"),
+                    "subway": cx.get("optionSubway"), "deposit": f"{cx.get('fnMoneyDepositLow')}~{cx.get('fnMoneyDepositHigh')}",
+                    "rent": f"{cx.get('fnMoneyRentalLow')}~{cx.get('fnMoneyRentalHigh')}", "txt": f"{folder}/complex.txt"}
+    for k, (src, alt) in enumerate(re.findall(r'src="(/cohome/cmmn/file/fileDown\.do\?[^"]+)"\s+alt="([^"]*평면도[^"]*)"', cs)[:12]):
+        b = get_checked("https://soco.seoul.go.kr" + html.unescape(src), check_file("img"), ref=cu)
+        jp = f"{folder}/fp_cx{k}.jpg"
+        try:
+            from PIL import Image
+            import io
+            im = Image.open(io.BytesIO(b)).convert("RGB")
+            im.thumbnail((1000, 1400))
+            im.save(jp, quality=75)
+            c["floorplans"].append({"file": alt, "page": None, "path": jp})
+        except Exception as e:
+            log.append(f"{c['id']} 평면도 이미지 실패: {e}")
+    if any(f["page"] is None for f in c["floorplans"]):
+        c["floorplans"] = [f for f in c["floorplans"] if f["page"] is None]
+
+
 COMPLEXES = soco_complexes("youth")
 SOCIAL = soco_complexes("soHouse")
+# 4) 청년안심주택 민간임대의 추가모집, 공실 모집은 서울시 게시판에 없이 운영사 홈페이지에만 올라오기도 한다(예: 롯데건설 엘리스).
+#    고방 공고 DB와 4개 구 단지 운영사 홈페이지 게시판을 보고, 위 출처와 제목이 겹치지 않는 공고를 후보로 더한다.
+POSTKW = re.compile(r"모집|공실|재임대|잔여세대")
+NOTPOST = re.compile(r"당첨|결과|발표|현황|계약 ?안내|서류|선정|명단|\.(hwp|pdf|zip|jpe?g|png)|^[■□※▶●·\-]")
+BOARDKW = re.compile(r"모집|공지|공고|공실|notice|recruit", re.I)
+NOTBOARD = re.compile(r"질문|faq|qna|개인정보|약관|당첨|결과|자격|금융|임대료|관심|소득|자산|javascript|download", re.I)
+JS_PAGE = """() => [(document.body ? document.body.innerText : '').split('\\n').map(s => s.trim()).filter(Boolean),
+  [...document.querySelectorAll('a')].map(a => [a.innerText.trim().replace(/\\s+/g, ' '), a.href]),
+  [...document.querySelectorAll('img')].filter(i => i.naturalWidth >= 500).map(i => i.src)]"""
+known = {norm(c["title"]) for c in cands}
+
+
+def dates(s):
+    out = []
+    for y, m, dd in re.findall(r"(20\d\d|\d\d)[.\-/] ?(\d{1,2})[.\-/] ?(\d{1,2})", s):
+        try: out.append(dt.date(int(y) + (2000 if len(y) == 2 else 0), int(m), int(dd)))
+        except ValueError: pass
+    return [x for x in out if x <= TODAY]
+
+
+def find_complex(title, gus, pool=None, need=1):
+    """제목에 단지 이름 낱말이 가장 많이(need개 이상) 들어간 4개 구 청년안심주택 단지"""
+    best, hit = None, need - 1
+    for x in pool or COMPLEXES:
+        if x.get("adresGu") not in gus: continue
+        n = sum(norm(w) in norm(title) for w in set(re.split(r"[\s()]+", x["homeName"])) if len(w) >= 2)
+        if n > hit: best, hit = x, n
+    return best
+
+
+def save_page(pg, url, folder):
+    """공고 페이지 본문(detail.txt), 공고 이미지(notice_k.jpg), PDF 첨부를 저장. 공고가 이미지뿐인 곳이 많다"""
+    pg.goto(url, wait_until="domcontentloaded", timeout=40000); pg.wait_for_timeout(3000)
+    lines, links, imgs = pg.evaluate(JS_PAGE)
+    open(f"{folder}/detail.txt", "w").write("\n".join(lines))
+    shots, files = [], []
+    from PIL import Image
+    for k, src in enumerate(imgs[:6]):
+        try:
+            im = Image.open(io.BytesIO(pg.request.get(src, timeout=60000).body())).convert("RGB")
+            im.thumbnail((1400, 4000)); im.save(f"{folder}/notice_{k}.jpg", quality=80); shots.append(f"{folder}/notice_{k}.jpg")
+        except Exception as e: log.append(f"공고 이미지 실패({url[:60]}): {str(e)[:60]}")
+    for k, (t, h) in enumerate([l for l in links if l[1].startswith("http") and re.search(r"\.pdf", l[0] + l[1], re.I)][:3]):
+        try:
+            b = pg.request.get(h, timeout=90000).body(); check_file("pdf")(b)
+            open(f"{folder}/f{k}.pdf", "wb").write(b)
+            open(f"{folder}/f{k}.pdf.txt", "w").write("\n".join(p.get_text() for p in pymupdf.open(f"{folder}/f{k}.pdf")))
+            files.append({"name": t[:80], "url": h, "path": f"{folder}/f{k}.pdf", "txt": f"{folder}/f{k}.pdf.txt"})
+        except Exception as e: log.append(f"공고 PDF 실패({h[:60]}): {str(e)[:60]}")
+    return shots, files
+
+
+def extra_sources():
+    """4-1, 4-2를 따로 돌린다(본 수집의 첨부 내려받기와 겹쳐 실행해 시간을 줄임). 결과는 extra 목록"""
+    extra = []
+    # 4-1) 고방 공고 DB(api.gobang.kr): 서울, 최근 60일 등록, 접수 예정(WAIT)이나 접수 중(RECRUIT)인 4개 구 공고
+    for page in range(1, 15):
+        try: rows = json.loads(get(f"https://api.gobang.kr/v2/youth-notices?pageNo={page}&pageSize=20&sidoCode=11"))["result"]
+        except Exception as e:
+            log.append(f"고방 공고 목록 p{page} 실패: {str(e)[:60]}"); break
+        for x in rows:
+            gus = [g for g in GU if g in (x.get("dongNameList") or "")]
+            if gus and x.get("noticeStatus") in ("WAIT", "RECRUIT") and norm(x["title"]) not in known:
+                known.add(norm(x["title"]))
+                extra.append({"id": f"GB-{x['no']}", "source": "고방", "type": "고방 공고 DB", "title": x["title"], "gus": gus,
+                              "posted": x["createdAt"][:10], "apply_list": f"{(x.get('noticeStartDate') or '')[:10]} ~ {(x.get('noticeEndDate') or '')[:10]}",
+                              "url": f"https://gobang.kr/notices/{x['no']}"})
+        if not rows or rows[-1]["createdAt"][:10] < str(TODAY - dt.timedelta(days=60)): break
+
+    # 4-2) 운영사 홈페이지: 단지별 정보의 "홈페이지"에서 모집, 공지 게시판을 찾아 최근 45일 모집 글을 모은다
+    sites = {}
+    for x in COMPLEXES:
+        if x.get("adresGu") not in GU: continue
+        hp = re.search(r"홈페이지 : (https?://\S+)", clean(get(x["url"])))
+        if hp: sites.setdefault(hp.group(1).rstrip("/"), []).append(x)
+    try:
+        from playwright.sync_api import sync_playwright
+        pw = sync_playwright().start()
+        br = pw.chromium.launch()
+        pg = br.new_context(ignore_https_errors=True, user_agent=UA).new_page()  # 공고 원문(이미지 포함)
+        scan = br.new_context(ignore_https_errors=True, user_agent=UA)  # 게시판 훑기: 이미지, 영상, 외부 스크립트는 받지 않는다
+        scan.route("**/*", lambda r: r.abort() if r.request.resource_type in ("image", "media", "font") or re.search(
+            r"youtube|google|kakao|facebook|daum|doubleclick|naver\.net|channel\.io", r.request.url) else r.continue_())
+        sp = scan.new_page()
+    except Exception as e:
+        pg = None; log.append(f"Playwright 실행 실패, 운영사 홈페이지와 고방 공고 원문을 못 봄: {str(e)[:80]}")
+    blocked = []
+    for home, cxs in (sites.items() if pg else []):
+        try:
+            sp.goto(home, wait_until="load", timeout=25000); sp.wait_for_timeout(1500)
+            if "접근 제한" in sp.title(): blocked.append(cxs[0]["homeName"].strip()); continue
+            host = urllib.parse.urlsplit(sp.url).hostname.replace("www.", "")
+            boards = list(dict.fromkeys(h for t, h in sp.evaluate(JS_PAGE)[1]
+                                        if host in h and BOARDKW.search(t + " " + h) and not NOTBOARD.search(t + " " + h)))[:4]
+            for b in [home] + boards:
+                if b != home: sp.goto(b, wait_until="load", timeout=25000); sp.wait_for_timeout(1000)
+                lines, links, _ = sp.evaluate(JS_PAGE)
+                for i, l in enumerate(lines):
+                    if not (6 <= len(l) <= 150 and POSTKW.search(l)) or NOTPOST.search(l) or norm(l) in known: continue
+                    ds = [y for z in lines[i:i + 3] for y in dates(z)]
+                    if not ds or (TODAY - ds[0]).days > 45: continue
+                    cx = cxs[0] if len(cxs) == 1 else find_complex(l, GU, cxs, need=2)
+                    if not cx: continue  # 여러 단지를 운영하는 사이트(엘리스 등)는 4개 구 단지 이름 낱말이 2개 이상 든 글만
+                    href = next((h for t, h in links if POSTKW.search(t) and (t[:20] in l or l[:20] in t) and h.startswith("http")), b)
+                    known.add(norm(l))
+                    extra.append({"id": "OP-" + hashlib.sha1((href if href != b else l).encode()).hexdigest()[:10],
+                                  "source": "운영사", "type": "운영사 홈페이지", "title": l, "gus": [cx["adresGu"]], "cx": cx,
+                                  "posted": str(ds[0]), "board": b, "url": href})
+        except Exception as e:
+            log.append(f"운영사 홈페이지 실패({home}): {str(e)[:60]}")
+    if blocked: log.append(f"운영사 홈페이지 접근 제한 {len(blocked)}곳(해외 접속 차단으로 보임): {', '.join(blocked)}")
+
+    for c in extra:
+        folder = f"{OUT}/items/{c['id']}"
+        os.makedirs(folder, exist_ok=True)
+        c["files"], c["floorplans"], c["notice_images"] = [], [], []
+        if c["source"] == "고방":
+            try: j = json.loads(get(f"https://api.gobang.kr/v2/youth-notices/{c['id'][3:]}"))["result"]
+            except Exception as e:
+                j = {"title": c["title"]}; log.append(f"{c['id']} 고방 공고 상세 실패: {str(e)[:60]}")
+            keep = ("title applyMethodText inquiryDescription targetLayerTypes homeOwnershipTypes incomeConditionType totalAssetsConditionType "
+                    "recruitCount schedules originalNoticeUrl originalNoticePdfUrl leaseConditionText targetHouseText scheduleGuidanceText").split()
+            txt = json.dumps({k: j.get(k) for k in keep if j.get(k)}, ensure_ascii=False, indent=1) + "\n" + clean(j.get("content") or "")
+            open(f"{folder}/detail.txt", "w").write(txt)
+            src = [u for u in re.findall(r"https?://[^\s)\"']+", " ".join(str(j.get(k) or "") for k in ("applyMethodText", "originalNoticeUrl")))
+                   if "gobang" not in u][:1]
+            if pg and src:
+                try:
+                    os.makedirs(f"{folder}/src", exist_ok=True)
+                    c["notice_images"], c["files"] = save_page(pg, src[0], f"{folder}/src"); c["source_url"] = src[0]
+                except Exception as e: log.append(f"{c['id']} 원문 열기 실패({src[0][:60]}): {str(e)[:60]}")
+            c["cx"] = find_complex(c["title"], c["gus"])
+        elif c["url"] != c["board"]:
+            try: c["notice_images"], c["files"] = save_page(pg, c["url"], folder)
+            except Exception as e: log.append(f"{c['id']} 글 열기 실패: {str(e)[:60]}")
+        else:  # 글 주소가 없는 게시판이나 첫 화면 팝업: 그 화면 전체를 저장
+            try: c["notice_images"], c["files"] = save_page(pg, c["board"], folder)
+            except Exception as e: log.append(f"{c['id']} 게시판 열기 실패: {str(e)[:60]}")
+            body = open(f"{folder}/detail.txt").read() if os.path.exists(f"{folder}/detail.txt") else ""
+            open(f"{folder}/detail.txt", "w").write(f"글 주소를 못 찾아 게시판(또는 첫 화면) 전체를 저장함. 제목: {c['title']}\n\n" + body)
+        c["detail_txt"] = f"{folder}/detail.txt"
+        c["gu_hits"] = {g: {"구명": 1, "동명": []} for g in c.pop("gus")}
+        cx = c.pop("cx", None)
+        if cx: save_complex(c, cx, folder)
+    if pg: br.close(); pw.stop()
+    return extra
+
+
+def run_extra():
+    try: extra_result.extend(extra_sources())
+    except Exception as e: log.append(f"고방, 운영사 홈페이지 수집 실패: {str(e)[:100]}")
+
+
+extra_result = []
+th = threading.Thread(target=run_extra)
+th.start()
+
 dropped = []
 for c in cands:
     if c["source"] != "청년안심주택" and not c.get("nationwide") and other_gu_only(c["title"]):
@@ -274,30 +458,12 @@ for c in cands:
         if not cx:
             cx = next((x for x in COMPLEXES if norm(x.get("adresDetail")) and norm(x["adresDetail"]) in norm(c["title"])), None)
         if cx:
-            cu = cx["url"]
-            cs = get(cu)
-            open(f"{folder}/complex.txt", "w").write(clean(cs))
-            hp = re.search(r"홈페이지 : (https?://\S+)", clean(cs))
-            c["complex"] = {"name": cx["homeName"], "url": cu, "address": ("" if cx["adres"].startswith("서울") else "서울 ") + cx["adres"],
-                            "homepage": hp.group(1) if hp else None, "vacancy_flag": cx.get("silYn"),
-                            "subway": cx.get("optionSubway"), "deposit": f"{cx.get('fnMoneyDepositLow')}~{cx.get('fnMoneyDepositHigh')}",
-                            "rent": f"{cx.get('fnMoneyRentalLow')}~{cx.get('fnMoneyRentalHigh')}", "txt": f"{folder}/complex.txt"}
-            for k, (src, alt) in enumerate(re.findall(r'src="(/cohome/cmmn/file/fileDown\.do\?[^"]+)"\s+alt="([^"]*평면도[^"]*)"', cs)[:12]):
-                b = get_checked("https://soco.seoul.go.kr" + html.unescape(src), check_file("img"), ref=cu)
-                jp = f"{folder}/fp_cx{k}.jpg"
-                try:
-                    from PIL import Image
-                    import io
-                    im = Image.open(io.BytesIO(b)).convert("RGB")
-                    im.thumbnail((1000, 1400))
-                    im.save(jp, quality=75)
-                    c["floorplans"].append({"file": alt, "page": None, "path": jp})
-                except Exception as e:
-                    log.append(f"{c['id']} 평면도 이미지 실패: {e}")
-            if any(f["page"] is None for f in c["floorplans"]):
-                c["floorplans"] = [f for f in c["floorplans"] if f["page"] is None]
+            save_complex(c, cx, folder)
         else:
             log.append(f"{c['id']} 단지별 정보 매칭 실패")
+
+th.join()
+cands += extra_result
 
 # 공실: 4개 구 청년안심주택(silYn=Y), 사회주택(statusCnt>0) 단지 페이지 저장
 vac = []
