@@ -47,6 +47,11 @@ if vn:
     txt += ["", f"새로 공실이 난 단지 {len(vn)}곳(선착순 또는 상시 계약)"] + [f"- {x['name']} ({x['gu']}, {x['kind']}) | {x.get('summary', '')}" for x in vn]
     h.append(f"<p>새로 공실이 난 단지 {len(vn)}곳(선착순 또는 상시 계약)</p><ul>" +
              "".join(f'<li><a href="{PAGE}#{e(x["id"])}">{e(x["name"])}</a> ({e(x["gu"])}, {e(x["kind"])})<br>{e(x.get("summary", ""))}</li>' for x in vn) + "</ul>")
+boards = data.get("checked", {}).get("boards", [])
+if boards:
+    txt += ["", "운영사 홈페이지 대체 확인"] + [f"- {b}" for b in boards]
+    h.append('<p style="color:#555;font-size:13px">운영사 홈페이지 대체 확인</p><ul style="color:#555;font-size:13px">' +
+             "".join(f"<li>{e(b)}</li>" for b in boards) + "</ul>")
 err = data.get("checked", {}).get("errors", [])
 if err:
     txt += ["", "확인 실패: " + ", ".join(err)]

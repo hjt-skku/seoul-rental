@@ -186,7 +186,8 @@ fetch("data.json", {cache: "no-store"}).then(r => r.json()).then(d => {
 
   const c = d.checked || {};
   const foot = () => document.getElementById("foot").innerHTML = `확인한 출처: ${esc((c.sources || []).join(", "))}` +
-    ((c.errors || []).length ? `<br>확인 실패: ${esc(c.errors.join(", "))}` : "") +
+    ((c.boards || []).length ? `<br>운영사 홈페이지 대체 확인: ${esc(c.boards.join("; "))}` : "") +
+    ((c.errors || []).length ? `<br>확인 실패:${esc(c.errors.join(", "))}` : "") +
     `<br>공고 원문이 최종 기준입니다. 지도 ${mapName === "Kakao" ? "Kakao" : "&copy; OpenStreetMap contributors"}`;
   if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
   const vacs = (d.vacancies || []).map(v => ({...v, vac: true}));
