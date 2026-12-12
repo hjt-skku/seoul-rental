@@ -184,6 +184,20 @@ for r in lh_rows:
                   "posted": str(d(tds[5])), "deadline_list": str(d(tds[6])), "list_status": tds[7],
                   "url": f"https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId={p}&ccrCnntSysDsCd={c}&uppAisTpCd={u}&aisTpCd={a}&mi=1026"})
 
+# 2-2) 청약홈: 공급지역이 서울인 공공지원민간임대(청년안심주택 게시판에 없는 리츠형 등). 최근 60일 공고 중 청약 마감이 지나지 않은 것
+n0 = len(cands)
+for page in (1, 2):
+    s = get("https://www.applyhome.co.kr/ai/aia/selectOtherLttotPblancListView.do",
+            data=f"beginPd={TODAY - dt.timedelta(days=60):%Y%m}&endPd={TODAY:%Y%m}&searchHouseSecd=0303&suplyAreaCode=%EC%84%9C%EC%9A%B8&pageIndex={page}")
+    rows = re.findall(r'<tr data-pbno="(\d+)" data-hmno="(\d+)" data-hsecd="(\d+)" data-honm="[^"]*">(.*?)</tr>', s, re.S)
+    for pb, hm, sec, r in rows:
+        tds = [clean(x) for x in re.findall(r"<td[^>]*>(.*?)</td>", r, re.S)]  # 지역, 주택구분, 주택명, 시행사, 문의처, 모집공고일, 청약기간, 당첨자발표
+        if len(tds) < 7 or (d(tds[6].split("~")[-1]) or TODAY) < TODAY: continue
+        cands.append({"id": f"AH-{pb}", "source": "청약홈", "type": tds[1], "title": tds[2], "posted": str(d(tds[5])), "apply_list": tds[6],
+                      "url": f"https://www.applyhome.co.kr/ai/aia/selectPRMOLttotPblancDetailView.do?houseManageNo={hm}&pblancNo={pb}&houseSecd={sec}"})
+    if len(rows) < 10: break
+log.append(f"청약홈 공공지원민간임대(서울) 후보 {len(cands) - n0}건")
+
 # 3) 서울시 청년안심주택(soco): 4개 구, 최근 75일 게시
 for code, g in SOCO_GU.items():
     for page in (1, 2):
@@ -215,6 +229,8 @@ def attachments(c, s):
         return [(f["oriFileNm"], f"https://www.i-sh.co.kr/main/com/file/innoFD.do?brdId={f['brdId']}&seq={f['seq']}&fileTp={f['fileTp']}&fileSeq={f['fileSeq']}") for f in lst]
     if c["source"] == "LH":
         return [(clean(n), f"https://apply.lh.or.kr/lhapply/lhFile.do?fileid={i}") for i, n in re.findall(r"fileDownLoad\('(\d+)'\);\">(.*?)</a>", s)]
+    if c["source"] == "청약홈":
+        return [("입주자모집공고문.pdf", html.unescape(u)) for u in re.findall(r'href="(https://static\.applyhome\.co\.kr/ai/aia/getAtchmnfl\.do\?[^"]+)"', s)][:1]
     return [(clean(n), "https://soco.seoul.go.kr" + html.unescape(u)) for u, n in re.findall(r'href="(/coHouse/cmmn/file/fileDown\.do\?[^"]+)"\s*>(.*?)</a>', s)]
 
 
