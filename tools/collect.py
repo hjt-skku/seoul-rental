@@ -315,9 +315,15 @@ def save_page(pg, url, folder):
             im = Image.open(io.BytesIO(pg.request.get(src, timeout=60000).body())).convert("RGB")
             im.thumbnail((1400, 4000)); im.save(f"{folder}/notice_{k}.jpg", quality=80); shots.append(f"{folder}/notice_{k}.jpg")
         except Exception as e: log.append(f"공고 이미지 실패({url[:60]}): {str(e)[:60]}")
-    for k, (t, h) in enumerate([l for l in links if l[1].startswith("http") and re.search(r"\.pdf", l[0] + l[1], re.I)][:3]):
+    pdfs = [(i, t, h) for i, (t, h) in enumerate(links) if h.startswith("http") and re.search(r"\.pdf", t + h, re.I)][:3]
+    for k, (i, t, h) in enumerate(pdfs):
         try:
-            b = pg.request.get(h, timeout=90000).body(); check_file("pdf")(b)
+            b = pg.request.get(h, timeout=90000).body()
+            try: check_file("pdf")(b)
+            except Exception:  # imweb 첨부는 href="#"이고 스크립트로 내려받는다: i번째 링크를 눌러 다운로드를 받는다
+                with pg.expect_download(timeout=60000) as dl:
+                    pg.locator("a").nth(i).dispatch_event("click")
+                b = open(dl.value.path(), "rb").read(); check_file("pdf")(b)
             open(f"{folder}/f{k}.pdf", "wb").write(b)
             open(f"{folder}/f{k}.pdf.txt", "w").write("\n".join(p.get_text() for p in pymupdf.open(f"{folder}/f{k}.pdf")))
             files.append({"name": t[:80], "url": h, "path": f"{folder}/f{k}.pdf", "txt": f"{folder}/f{k}.pdf.txt"})
@@ -370,6 +376,9 @@ def extra_sources():
             for b in [home] + boards:
                 if b != home: sp.goto(b, wait_until="load", timeout=25000); sp.wait_for_timeout(1000)
                 lines, links, _ = sp.evaluate(JS_PAGE)
+                # imweb 게시판(ul.li_body가 table-row-group)은 행 사이에 줄바꿈 없이 칸만 탭으로 이어져 목록 전체가 한 줄이 된다.
+                # 칸 단위로 나눠야 제목 한 줄과 바로 뒤 작성일 칸을 본다
+                lines = [x.strip() for l in lines for x in l.split("\t") if x.strip()]
                 for i, l in enumerate(lines):
                     if not (6 <= len(l) <= 150 and POSTKW.search(l)) or NOTPOST.search(l) or norm(l) in known: continue
                     ds = [y for z in lines[i:i + 3] for y in dates(z)]
