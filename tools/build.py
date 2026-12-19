@@ -68,6 +68,11 @@ for v in rep.get("vacancies", []):
     v["new"] = v["first_seen"] == TODAY
     v["kakao"] = f"https://map.kakao.com/link/search/{urllib.parse.quote(v.get('address') or v['name'])}"
     locate(v)
+# 주거비 지원 정책(대출, 보증금 지원, 보증료, 이사비 등): 처음 본 날짜를 이어받는다
+old_pol = {x["id"]: x.get("first_seen", TODAY) for x in old.get("policies", [])}
+for p in rep.get("policies", []):
+    p["first_seen"] = old_pol.get(p["id"], TODAY)
+    p["new"] = p["first_seen"] == TODAY
 for f in os.listdir(f"{DOCS}/fp"):
     if f not in keep: os.remove(f"{DOCS}/fp/{f}")
 
@@ -84,6 +89,7 @@ summary = {
     "seoulwide_new": [x for x in rep.get("seoulwide", []) if x["id"] not in {y["id"] for y in old.get("seoulwide", [])}],
     "vacancies_new": [x for x in rep.get("vacancies", []) if x["new"]],
     "vacancy_count": len(rep.get("vacancies", [])),
+    "policies_new": [x for x in rep.get("policies", []) if x["new"]],
 }
 json.dump(summary, open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "mail_summary.json"), "w"), ensure_ascii=False, indent=1)
 print(f"items {len(rep['items'])}, new {len(summary['new'])}, seoulwide {len(rep.get('seoulwide', []))}")

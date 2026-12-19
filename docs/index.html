@@ -57,6 +57,7 @@ footer{padding:16px max(4vw,14px) 40px;color:var(--sub);font-size:12px}
 <div id="items"></div>
 <div id="vacancies"></div>
 <div id="seoulwide"></div>
+<div id="policies"></div>
 </main>
 <footer id="foot"></footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -183,6 +184,15 @@ fetch("data.json", {cache: "no-store"}).then(r => r.json()).then(d => {
   document.getElementById("seoulwide").innerHTML = sw.length ? `<section class="item"><h2>서울 전역 대상 공고</h2><p class="sub">구를 정하지 않고 서울 어디서나 신청하는 공고</p>` +
     sw.map(x => `<h3>${url(x.link) ? `<a href="${url(x.link)}" target="_blank" rel="noopener">${esc(x.name)}</a>` : esc(x.name)}</h3>
       <div class="scroll"><table><tr><th>청약 신청</th><td class="wrap">${esc(x.apply)}</td></tr><tr><th>요약</th><td class="wrap">${esc(x.summary)}</td></tr></table></div>`).join("") + "</section>" : "";
+
+  const ps = d.policies || [];
+  document.getElementById("policies").innerHTML = ps.length ? `<section class="item"><h2>주거비 지원 정책</h2><p class="sub">임대주택 공고가 아니라 직접 구한 집(투룸 포함)에 쓸 수 있는 대출, 보증금 지원, 보증료, 이사비 지원</p>` +
+    ps.map(p => `<h3 id="${esc(p.id)}">${url(p.link) ? `<a href="${url(p.link)}" target="_blank" rel="noopener">${esc(p.name)}</a>` : esc(p.name)}${p.new ? " [신규]" : ""}</h3>
+      <div class="scroll"><table><tr><th>구분</th><td class="wrap">${esc(p.kind || "")}, ${esc(p.status || "")}</td></tr>
+      <tr><th>신청</th><td class="wrap">${esc(p.apply || "")}</td></tr>
+      <tr><th>요약</th><td class="wrap">${esc(p.summary || "")}</td></tr>
+      ${(p.conditions || []).length ? `<tr><th>조건</th><td class="wrap">${p.conditions.map(esc).join("<br>")}</td></tr>` : ""}
+      ${(p.notes || []).length ? `<tr><th>참고</th><td class="wrap">${p.notes.map(esc).join("<br>")}</td></tr>` : ""}</table></div>`).join("") + "</section>" : "";
 
   const c = d.checked || {};
   const foot = () => document.getElementById("foot").innerHTML = `확인한 출처: ${esc((c.sources || []).join(", "))}` +
