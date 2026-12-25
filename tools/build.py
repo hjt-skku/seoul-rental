@@ -57,6 +57,8 @@ for it in rep["items"]:
     for k, src in enumerate(it.get("floorplans", [])):
         if src.startswith("fp/"):
             out.append(src); keep.add(os.path.basename(src)); continue
+        if src.startswith(("http://", "https://")):  # 해외 접속을 막는 사이트(SH주택정보 등) 이미지는 원본 주소를 그대로 쓴다
+            out.append(src); continue
         name = f"{it['id']}_{k + 1}.jpg"
         if os.path.exists(src):
             shutil.copy(src, f"{DOCS}/fp/{name}"); out.append(f"fp/{name}"); keep.add(name)

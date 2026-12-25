@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-25 08:37",
+ "updated": "2026-12-26 08:37",
  "items": [
   {
    "id": "SOCO-6952",
@@ -72,7 +72,7 @@
    "lat": 37.5548238,
    "lon": 126.9722165,
    "first_seen": "2026-12-25",
-   "new": true,
+   "new": false,
    "loc_precision": "서울역 기준 근사"
   },
   {
@@ -144,7 +144,8 @@
    ],
    "notes": [
     "평면도는 SH 홈페이지 전자팸플릿에서 단지명 검색",
-    "방문 접수 첫날 인원이 많으면 조기 마감될 수 있음"
+    "방문 접수 첫날 인원이 많으면 조기 마감될 수 있음",
+    "평면도: SH주택정보에 공급형별 평면 이미지가 없어 전자팸플릿(PDF)으로 확인. 상도 청석채 https://www.i-sh.co.kr/houseinfo/cmm/fileDownload.do?brdId=JI1901&fileSeq=1&gubun=A&profile=real&seq=290232 , 사당 한누리채 https://www.i-sh.co.kr/houseinfo/cmm/fileDownload.do?brdId=JI1901&fileSeq=1&gubun=A&profile=real&seq=304905"
    ],
    "links": {
     "notice": "https://www.i-sh.co.kr/main/lay2/program/S1T294C295/www/brd/m_241/view.do?seq=315316",
@@ -456,7 +457,8 @@
     "주거약자 주택, 우선공급(고령자, 장애인, 노부모부양자, 2자녀 이상, 국가유공자)은 units에서 뺌",
     "전용 35~45㎡ 타입은 방 구성을 SH주택정보 단지별 평면도로 확인 필요",
     "재공급 단지 평면, 위치는 SH주택정보(단지명 검색), 신규 단지는 전자팸플릿 참조",
-    "문의: SH 콜센터 1600-3456"
+    "문의: SH 콜센터 1600-3456",
+    "평면도: 내곡(서초포레스타 49, 59, 84), 양재리본타워 1, 2단지(59, 84), 서초네이처힐(49, 84), 반포자이, 래미안퍼스티지, 아크로리버파크(59) 순서. 출처 SH주택정보 공급형별 정보. 아크로 리츠카운티는 전자팸플릿(PDF) https://www.i-sh.co.kr/houseinfo/cmm/fileDownload.do?brdId=JI1901&fileSeq=1&gubun=A&profile=real&seq=315147 , 오티에르 반포는 https://www.i-sh.co.kr/houseinfo/cmm/fileDownload.do?brdId=JI1901&fileSeq=1&gubun=A&profile=real&seq=309153 . 메이플자이, 방배롯데캐슬아르떼, 래미안서초에스티지, 래미안신반포팰리스는 SH주택정보에 평면도가 없음"
    ],
    "links": {
     "notice": "https://www.i-sh.co.kr/main/lay2/program/S1T294C295/www/brd/m_241/view.do?seq=315155",
@@ -464,7 +466,20 @@
     "homepage": "https://www.i-sh.co.kr",
     "kakao": "https://map.kakao.com/link/search/%EC%84%9C%EC%9A%B8%20%EC%84%9C%EC%B4%88%EA%B5%AC%20%EB%B0%A9%EB%B0%B0%EB%8F%99%20%28%EC%95%84%ED%81%AC%EB%A1%9C%20%EB%A6%AC%EC%B8%A0%EC%B9%B4%EC%9A%B4%ED%8B%B0%20%EC%99%B8%20%EB%82%B4%EA%B3%A1%2C%20%EC%9A%B0%EB%A9%B4%2C%20%EC%96%91%EC%9E%AC%2C%20%EB%B0%98%ED%8F%AC%20%EB%8B%A8%EC%A7%80%29"
    },
-   "floorplans": [],
+   "floorplans": [
+    "https://www.i-sh.co.kr/houseinfo/upload//houseinfo/20230103152233532_45_20230103_152220.jpg",
+    "https://www.i-sh.co.kr/houseinfo/upload//houseinfo/20240121121639284_1_0001.jpg",
+    "https://www.i-sh.co.kr/houseinfo/upload//houseinfo/20230103152640388_56_20230103_152530.jpg",
+    "https://www.i-sh.co.kr/houseinfo/upload//houseinfo/20230102110656466_2_59A.jpg",
+    "https://www.i-sh.co.kr/houseinfo/upload//houseinfo/20230102110723214_5_84A.jpg",
+    "https://www.i-sh.co.kr/houseinfo/upload//lease/20221031155322116_1398_59(A).jpg",
+    "https://www.i-sh.co.kr/houseinfo/upload//lease/20221031155434792_1402_84(A).jpg",
+    "https://www.i-sh.co.kr/houseinfo/upload/lease/20609_1702_02_02.jpg",
+    "https://www.i-sh.co.kr/houseinfo/upload//houseinfo/20230103155826310_4_20230103_155648.jpg",
+    "https://www.i-sh.co.kr/houseinfo/upload//houseinfo/20230103151351681_35_20230103_151239.jpg",
+    "https://www.i-sh.co.kr/houseinfo/upload//houseinfo/20230103151630584_38_20230103_151505.jpg",
+    "https://www.i-sh.co.kr/houseinfo/upload//houseinfo/20230103160129977_8_20230103_155953.jpg"
+   ],
    "lat": 37.4787937,
    "lon": 126.9929253,
    "first_seen": "2026-12-22",
@@ -638,7 +653,8 @@
     "주거약자 주택, 우선공급(고령자, 장애인, 노부모부양자, 2자녀 이상, 국가유공자)은 units에서 뺌",
     "전용 35~45㎡ 타입은 방 구성을 SH주택정보 단지별 평면도로 확인 필요",
     "재공급 단지 평면, 위치는 SH주택정보(단지명 검색), 신규 단지는 전자팸플릿 참조",
-    "문의: SH 콜센터 1600-3456"
+    "문의: SH 콜센터 1600-3456",
+    "평면도: 래미안포레 59, 84, 강남데시앙파크 84 순서. 출처 SH주택정보 공급형별 정보. 청담르엘은 전자팸플릿(PDF) https://www.i-sh.co.kr/houseinfo/cmm/fileDownload.do?brdId=JI1901&fileSeq=1&gubun=A&profile=real&seq=292356 . 수서하니움, 청담자이, 역삼자이, 디에이치 대치 에델루이는 SH주택정보에 평면도가 없음"
    ],
    "links": {
     "notice": "https://www.i-sh.co.kr/main/lay2/program/S1T294C295/www/brd/m_241/view.do?seq=315155",
@@ -646,7 +662,11 @@
     "homepage": "https://www.i-sh.co.kr",
     "kakao": "https://map.kakao.com/link/search/%EC%84%9C%EC%9A%B8%20%EA%B0%95%EB%82%A8%EA%B5%AC%20%EC%88%98%EC%84%9C%EB%8F%99%20%28%EC%88%98%EC%84%9C%ED%95%98%EB%8B%88%EC%9B%80%20%EC%99%B8%20%EC%84%B8%EA%B3%A1%2C%20%EC%B2%AD%EB%8B%B4%2C%20%EC%97%AD%EC%82%BC%2C%20%EB%8C%80%EC%B9%98%20%EB%8B%A8%EC%A7%80%29"
    },
-   "floorplans": [],
+   "floorplans": [
+    "https://www.i-sh.co.kr/houseinfo/upload//houseinfo/20221206182602252_38_A01-107%2059A2%20%EB%8B%A8%EC%9C%84%EC%84%B8%EB%8C%80%20%ED%8F%89%EB%A9%B4%EB%8F%84(%EA%B8%B0%EB%B3%B8%ED%98%95).jpg",
+    "https://www.i-sh.co.kr/houseinfo/upload//houseinfo/20221206182955236_40_A01-141%2084C%20%EB%8B%A8%EC%9C%84%EC%84%B8%EB%8C%80%20%ED%8F%89%EB%A9%B4%EB%8F%84(%EA%B8%B0%EB%B3%B8%ED%98%95).jpg",
+    "https://www.i-sh.co.kr/houseinfo/upload//houseinfo/2024021611024657_160_84.JPG"
+   ],
    "lat": 37.48445,
    "lon": 127.09838,
    "first_seen": "2026-12-22",
@@ -768,7 +788,8 @@
     "주거약자 주택, 우선공급(고령자, 장애인, 노부모부양자, 2자녀 이상, 국가유공자)은 units에서 뺌",
     "전용 35~45㎡ 타입은 방 구성을 SH주택정보 단지별 평면도로 확인 필요",
     "재공급 단지 평면, 위치는 SH주택정보(단지명 검색), 신규 단지는 전자팸플릿 참조",
-    "문의: SH 콜센터 1600-3456"
+    "문의: SH 콜센터 1600-3456",
+    "평면도: 상도효성해링턴플레이스 59, 84, 남성두산위브트레지움 59, 보라매자이 84 순서. 출처 SH주택정보 공급형별 정보. 힐스테이트장승배기역은 전자팸플릿(PDF) https://www.i-sh.co.kr/houseinfo/cmm/fileDownload.do?brdId=JI1901&fileSeq=1&gubun=A&profile=real&seq=292359"
    ],
    "links": {
     "notice": "https://www.i-sh.co.kr/main/lay2/program/S1T294C295/www/brd/m_241/view.do?seq=315155",
@@ -776,7 +797,12 @@
     "homepage": "https://www.i-sh.co.kr",
     "kakao": "https://map.kakao.com/link/search/%EC%84%9C%EC%9A%B8%20%EB%8F%99%EC%9E%91%EA%B5%AC%20%EC%83%81%EB%8F%84%EB%8F%99%20%28%ED%9E%90%EC%8A%A4%ED%85%8C%EC%9D%B4%ED%8A%B8%EC%9E%A5%EC%8A%B9%EB%B0%B0%EA%B8%B0%EC%97%AD%20%EC%99%B8%20%EC%83%81%EB%8F%84%2C%20%EB%B3%B4%EB%9D%BC%EB%A7%A4%20%EB%8B%A8%EC%A7%80%29"
    },
-   "floorplans": [],
+   "floorplans": [
+    "https://www.i-sh.co.kr/houseinfo/upload//lease/20180619173553404_4_%EC%84%B8%EB%8C%80%20%ED%8F%89%EB%A9%B4%EB%8F%84%20(59%E3%8E%A1%ED%98%95)001.jpg",
+    "https://www.i-sh.co.kr/houseinfo/upload//lease/20180619173657110_5_%EC%84%B8%EB%8C%80%20%ED%8F%89%EB%A9%B4%EB%8F%84%20(84%E3%8E%A1%ED%98%95)001.jpg",
+    "https://www.i-sh.co.kr/houseinfo/upload/lease/70281_1717_02_02.jpg",
+    "https://www.i-sh.co.kr/houseinfo/upload//houseinfo/20230103143115546_14_%EB%B3%B4%EB%9D%BC%EB%A7%A484A.jpg"
+   ],
    "lat": 37.4988159,
    "lon": 126.9441045,
    "first_seen": "2026-12-22",
@@ -901,6 +927,27 @@
    ],
    "link": "https://www.gangnam.go.kr/board/B_000031/1075471/view.do?mid=ID01_031301",
    "first_seen": "2026-12-25",
+   "new": false
+  },
+  {
+   "id": "POL-FSC-YOUTH-COMBINED-GUARANTEE",
+   "kind": "전월세 대출 보증",
+   "name": "청년 전월세결합보증(금융위원회 청년 주거 지원)",
+   "status": "접수 예정",
+   "apply": "2027년 1월 출시 예정(금융위원회 2026.8.18 발표). 취급 은행과 보증기관은 출시 공지 확인 필요",
+   "summary": "반전세 청년이 전세대출과 월세대출을 함께 보증받을 수 있는 새 상품(기존에는 둘 중 하나만 선택)",
+   "conditions": [
+    "만 39세 이하 무주택 청년(신혼부부는 부부 중 1인 기준)",
+    "연소득 7,000만원 이하",
+    "임차보증금의 90%, 최대 2억원(신혼, 유자녀 3억원), 보증비율 100%",
+    "월세대출은 마이너스통장 방식으로 변경"
+   ],
+   "notes": [
+    "출시 전 발표 내용이라 한도, 금리, 대상 주택(면적, 보증금 상한)은 출시 공지로 확인 필요",
+    "같은 발표에서 청년특례 전세대출보증 대상이 만 39세 이하로 확대(2026년 10월 시행 예정으로 안내)"
+   ],
+   "link": "https://www.fsc.go.kr/no040101?cnId=3381",
+   "first_seen": "2026-12-26",
    "new": true
   }
  ],
@@ -918,20 +965,20 @@
    "주거비 지원 정책(서울시, 주택도시기금)"
   ],
   "boards": [
-   "노량진역 더써밋타워: 12.24 추가모집(12.28 접수) 특별공급 19.58타입 1세대는 원룸이라 제외(운영사 홈페이지 공지사항 직접 확인)",
-   "양재역 도곡 더써밋타워: 12.03 추가모집 당첨자 발표 후 새 모집 글 없음(운영사 홈페이지 공지사항 직접 확인)",
-   "서울역 어반허브 서울스테이션: 12.24 추가모집(2027.01.06~01.08 접수) 35형 1.5룸 1세대 item 추가, 특별공급 24C형, 26A형은 원룸이라 제외",
+   "노량진역 더써밋타워: 12.24 추가모집(12.28 접수) 특별공급 19.58타입 1세대는 원룸이라 제외(운영사 홈페이지 공지사항 직접 확인, 12.26 새 글 없음)",
+   "양재역 도곡 더써밋타워: 12.03 추가모집 당첨자 발표(12.08) 후 새 모집 글 없음, 입주신청 메뉴 '모집 마감'(운영사 홈페이지 직접 확인)",
+   "서울역 어반허브 서울스테이션: 12.24 추가모집(2027.01.06~01.08 접수) 35형 1.5룸 1세대 item 유지",
    "노량진역 한강더퍼스트타워 12.17 추가모집 마감, 이후 새 모집 글 없음",
-   "신대방삼거리역 골드타워 12.03 모집 이후 새 모집 글 없음",
-   "교대역 도무스서초, 총신대입구(이수)역 브릭스 방배 최초모집: 접수 마감",
-   "SH 2026년 제2차 일반주택형 미리내집(12.24 공고): 신혼, 신생아 전용이라 제외",
+   "신대방삼거리역 골드타워 12.03 모집(일반27형 1세대) 이후 새 모집 글 없음",
+   "교대역 도무스서초, 총신대입구(이수)역 브릭스 방배, 효창공원앞역 해링턴 플레이스, 서초꽃마을 주얼리: 접수 마감",
+   "SH 특화형 매입임대(서초구 한지붕 12.15 마감, 마을과집 11월 마감), 옥류서원 사회주택(11.30 마감): 접수 마감",
    "SH 2026년 3차 행복주택, 제52차 장기전세주택: 기존 item 유지",
-   "SH 제9차 장기전세주택2(미리내집), 동작구 신혼부부 잔여세대, 자립준비청년 매입임대: 전용 계층이라 제외",
+   "SH 일반주택형 미리내집, 제9차 장기전세주택2(미리내집), 동작구 신혼부부 잔여세대, 자립준비청년 매입임대, 영구임대: 전용 계층이라 제외",
    "LH 서울공릉, 서울양원 행복주택: 노원구, 중랑구 단지라 제외",
    "사회주택 공실: 대치 스페이스는 셰어형 원룸, 자몽셰어하우스 청파숙대점은 여성 전용이라 제외",
-   "주거나침반 대조: relevant 밖 4개 구 접수 중 공고 없음(백암복지재단 특화형은 동대문구, 영등포구, 에어스페이스 신림은 관악구)",
+   "주거나침반 대조: relevant 밖 4개 구 접수 중 공고 없음(12.28 접수 청년안심주택은 동대문구, 중랑구, 마포구, 강동구, 노원구 단지와 기존 확인한 노량진 더써밋타워)",
    "웹 검색(공공지원 민간임대 4개 구): 접수 중이거나 예정인 새 공고 없음",
-   "주거비 지원 정책: 청년 버팀목 39세, 보증금 4억원 완화 발표 반영, 강남구 이사비 지원(마감) 추가. 서초구, 동작구 청년 전월세 이자지원은 2026년 접수 마감(다음 공고 대기)"
+   "주거비 지원 정책: 금융위 청년 전월세결합보증(2027.1 출시 예정) 추가. 서초구, 강남구, 동작구 청년 이자지원과 이사비 지원은 2026년 접수 마감(다음 공고 대기), 용산구 별도 사업 확인 안 됨"
   ],
   "errors": []
  }

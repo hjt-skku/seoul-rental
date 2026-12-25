@@ -96,6 +96,17 @@ python3 -W ignore tools/collect.py /tmp/work
 
 - `units`에는 신청 가능한 계층의 타입만 넣는다.
 - 평면도는 공급 타입의 평면이 보이는 이미지만 고른다(표지, 배치도, 표 페이지는 제외). 없으면 빈 배열.
+- 공고문에 평면도가 없고 다른 곳을 안내하면(예: SH 장기전세, 행복주택의 "전자팸플릿", "SH주택정보에서 단지명 검색") 그곳에서 찾아 넣는다. 빈 배열로 두는 것은 안내된 곳에도 없을 때만.
+  - SH주택정보(https://www.i-sh.co.kr/houseinfo)는 해외 IP를 막으므로 내장 브라우저(국내 IP)에서 연다. 페이지의 jQuery로 아래를 POST하면 JSON이 온다.
+    - 공고 단지 목록: 첫 화면 "진행 중인 모집공고"의 `selectHouseList(1,'<단지코드들>',...,'<공고 seq>')` 링크에 단지코드가 있다.
+      단지마다 `/houseinfo/map/selectHouseRentWithFilter.do` {pageNum:1, biznsCds:코드, sortGubun:'hoCntSort'} 로 이름, 주소, 공급형(hsTyLst)을 얻는다.
+      목록에 없는 단지는 `/houseinfo/main/selectSearchList.do` {keyword:단지명(공백 없이)} 의 result5에서 코드를 찾는다.
+    - 공급형별 평면도: `/houseinfo/map/selectSplyTyImgInfo.do` {biznsCd, splyTy:'59' 등} → result[].imgPath+imgNewFileNm.
+      이미지 주소는 `https://www.i-sh.co.kr/houseinfo` + 경로(URL 인코딩)를 floorplans에 그대로 넣는다(build.py가 http 주소는 복사하지 않고 유지, 국내에서 보면 열린다).
+      신청 가능한 타입마다 1장, 조감도, 사진은 빼고 평면인지 화면으로 확인한다.
+    - 신규 단지 전자팸플릿(PDF): `/houseinfo/main/getTemplateItem.do` {titl:단지명 일부, pageNum:1} → brdId, seq.
+      다운로드 주소 `https://www.i-sh.co.kr/houseinfo/cmm/fileDownload.do?brdId=<brdId>&fileSeq=<fileSeq>&seq=<seq>&gubun=A&profile=real` 를 notes에 "평면도: 전자팸플릿(PDF) 주소"로 적는다.
+  - 운영사 홈페이지에 평면도 메뉴(세대평면도, 타입별 상세보기 등)가 있는 청년안심주택도 같은 방식으로 이미지 주소를 넣는다.
 - 좌표는 비워 두면 build.py가 찾는다.
 
 ## 4. 반영과 배포
