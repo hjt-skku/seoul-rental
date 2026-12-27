@@ -4,7 +4,7 @@
 - first_seen은 이전 data.json에서 이어받고, 처음 보는 공고면 오늘 날짜를 넣는다.
 - 출력: docs/data.json, docs/fp/*.jpg, 표준출력에 메일용 요약 JSON(mail_summary.json도 같은 폴더에 저장)
 """
-import json, os, re, sys, time, shutil, subprocess, urllib.parse, datetime as dt
+import json, os, re, sys, time, shutil, subprocess, tempfile, urllib.parse, datetime as dt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS, CACHE = f"{ROOT}/docs", f"{ROOT}/data/geocache.json"
@@ -57,8 +57,12 @@ for it in rep["items"]:
     for k, src in enumerate(it.get("floorplans", [])):
         if src.startswith("fp/"):
             out.append(src); keep.add(os.path.basename(src)); continue
-        if src.startswith(("http://", "https://")):  # 해외 접속을 막는 사이트(SH주택정보 등) 이미지는 원본 주소를 그대로 쓴다
-            out.append(src); continue
+        if src.startswith(("http://", "https://")):  # 주소로 준 이미지는 받아서 fp/에 둔다(원본 주소가 바뀌어도 남도록)
+            tmp = os.path.join(tempfile.gettempdir(), f"fp_dl_{it['id']}_{k}.jpg")
+            subprocess.run(["curl", "-sL", "-A", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120 Safari/537.36",
+                            "--max-time", "60", "-o", tmp, src])
+            if os.path.exists(tmp) and os.path.getsize(tmp) > 5000: src = tmp
+            else: continue
         name = f"{it['id']}_{k + 1}.jpg"
         if os.path.exists(src):
             shutil.copy(src, f"{DOCS}/fp/{name}"); out.append(f"fp/{name}"); keep.add(name)

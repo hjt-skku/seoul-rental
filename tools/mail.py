@@ -9,8 +9,11 @@ summ = json.load(open(sys.argv[1]))
 data = json.load(open(f"{ROOT}/docs/data.json"))
 items, new, sw_new = data["items"], summ["new"], summ["seoulwide_new"]
 e = html.escape
-N = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
+N = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳㉑㉒㉓㉔㉕㉖㉗㉘㉙㉚㉛㉜㉝㉞㉟㊱㊲㊳㊴㊵㊶㊷㊸㊹㊺㊻㊼㊽㊾㊿"
 idx = {x["id"]: i for i, x in enumerate(items)}
+
+
+def num(x): return N[idx[x["id"]]] if idx[x["id"]] < len(N) else "-"
 
 
 def line(x):
@@ -20,14 +23,14 @@ def line(x):
 subject = f"[임대주택] {summ['date']} 신규 {len(new)}건" + (f", 서울 전역 신규 {len(sw_new)}건" if sw_new else "") + \
     (f", 새 공실 {len(summ.get('vacancies_new', []))}곳" if summ.get("vacancies_new") else "") + \
     (f", 새 지원정책 {len(summ.get('policies_new', []))}건" if summ.get("policies_new") else "")
-txt = [f"서초, 강남, 용산, 동작 공공임대 {summ['date']}", f"지도와 상세: {PAGE}", ""]
+txt = [f"서울 공공임대 {summ['date']}", f"지도와 상세: {PAGE}", ""]
 h = [f'<div style="font-family:sans-serif;font-size:15px;line-height:1.6;color:#111">',
-     f'<p>서초, 강남, 용산, 동작 공공임대 {e(summ["date"])}<br><a href="{PAGE}">지도와 상세 보기</a></p>']
+     f'<p>서울 공공임대 {e(summ["date"])}<br><a href="{PAGE}">지도와 상세 보기</a></p>']
 if new:
     txt.append(f"신규 {len(new)}건")
     h.append(f"<p><b>신규 {len(new)}건</b></p><ul>")
     for x in new:
-        n = N[idx[x["id"]]] if idx.get(x["id"], 99) < 20 else "-"
+        n = N[idx[x["id"]]] if idx.get(x["id"], 99) < len(N) else "-"
         txt.append(f"{n} {line(x)}")
         h.append(f'<li>{n} <a href="{PAGE}#{e(x["id"])}">{e(x["name"])}</a> ({e(x["gu"])}, {e(x["category"])})<br>'
                  f'청약 {e(x["schedule"].get("apply", "-"))}<br>{e(x.get("summary", ""))}</li>')
@@ -37,9 +40,9 @@ else:
     h.append("<p>신규 없음</p>")
 rest = [x for x in items if not x.get("new")]
 if rest:
-    txt += ["", f"접수 중이거나 예정인 기존 공고 {len(rest)}건"] + [f"{N[idx[x['id']]]} {x['name']} | 청약 {x['schedule'].get('apply', '-')}" for x in rest]
+    txt += ["", f"접수 중이거나 예정인 기존 공고 {len(rest)}건"] + [f"{num(x)} {x['name']} | 청약 {x['schedule'].get('apply', '-')}" for x in rest]
     h.append(f"<p>접수 중이거나 예정인 기존 공고 {len(rest)}건</p><ul>" +
-             "".join(f"<li>{N[idx[x['id']]]} {e(x['name'])}, 청약 {e(x['schedule'].get('apply', '-'))}</li>" for x in rest) + "</ul>")
+             "".join(f"<li>{num(x)} {e(x['name'])}, 청약 {e(x['schedule'].get('apply', '-'))}</li>" for x in rest) + "</ul>")
 if sw_new:
     txt += ["", "서울 전역 대상 신규"] + [f"- {x['name']} | {x['apply']}" for x in sw_new]
     h.append("<p>서울 전역 대상 신규</p><ul>" + "".join(f"<li>{e(x['name'])}, {e(x['apply'])}</li>" for x in sw_new) + "</ul>")

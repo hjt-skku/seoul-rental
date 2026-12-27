@@ -2,12 +2,12 @@
 사용: python3 collect.py OUTDIR
 출력: OUTDIR/candidates.json, OUTDIR/items/<id>/ (detail.txt, 첨부, 첨부 텍스트, 평면도 후보 jpg)
 candidates.json
-- relevant: 4개 구 언급이 있는 공고 후보
+- relevant: 서울 언급이 있는 공고 후보
 - nationwide: 지역이 "전국"인 LH 청년, 전세임대 공고(서울 전역 공고 후보)
-- vacancies: 4개 구 청년안심주택, 사회주택 단지 중 공실 표시가 있는 곳
+- vacancies: 서울 청년안심주택, 사회주택 단지 중 공실 표시가 있는 곳
   (GB-: 고방 공고 DB, OP-: 운영사 홈페이지 게시판. 공고가 이미지뿐이면 notice_*.jpg로 저장)
 - aggregator: 주거나침반 서울 목록 카드(누락 대조용)
-- dropped: 제목에 다른 구만 적혀 있거나 4개 구 언급이 없어 제외한 공고
+- dropped: 제목에 다른 구만 적혀 있거나 서울 언급이 없어 제외한 공고
 """
 import re, html, json, os, io, sys, time, hashlib, threading, subprocess, tempfile, urllib.parse, datetime as dt
 import pymupdf
@@ -15,16 +15,17 @@ import pymupdf
 OUT = sys.argv[1] if len(sys.argv) > 1 else "work"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
 TODAY = (dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) + dt.timedelta(hours=9)).date()
-GU = ["서초구", "강남구", "용산구", "동작구"]
 DONG = {
     "서초구": "방배 반포 잠원 서초동 양재 우면 내곡 신원동 염곡 원지동 이수역 총신대입구 사평 고속터미널 교대역 남부터미널",
     "강남구": "역삼 논현 신사동 압구정 청담 삼성동 대치 개포 일원 수서 세곡 자곡 율현 도곡 선릉 학동역 강남역",
     "용산구": "한남 이태원 이촌 서빙고 후암 갈월 남영 원효로 효창 용문 청파 보광 한강로 동자동 산천동 신계동 문배 삼각지 숙대입구",
     "동작구": "사당 상도 흑석 노량진 대방 신대방 동작동 장승배기 숭실대입구 남성역",
 }
-SOCO_GU = {"01": "강남구", "12": "동작구", "15": "서초구", "21": "용산구"}
 ALL_GU = ("종로구 중구 용산구 성동구 광진구 동대문구 중랑구 성북구 강북구 도봉구 노원구 은평구 서대문구 마포구 양천구 "
           "강서구 구로구 금천구 영등포구 동작구 관악구 서초구 강남구 송파구 강동구").split()
+GU = ALL_GU  # 수집 범위: 서울 전체(2026-12-27부터. 이전에는 서초, 강남, 용산, 동작 4개 구)
+# soco 자치구 코드는 가나다순 01(강남구)~25(중랑구)
+SOCO_GU = {f"{i + 1:02d}": g for i, g in enumerate(sorted(ALL_GU))}
 os.makedirs(f"{OUT}/items", exist_ok=True)
 log = []
 
@@ -93,7 +94,7 @@ def gu_hits(text):
     hits = {}
     for g in GU:
         n = text.count(g)
-        dn = [w for w in DONG[g].split() if w in text]
+        dn = [w for w in DONG.get(g, "").split() if w in text]
         # SH 본사(강남구 개포로 621), LH 지역본부, 주거복지지사 같은 문의처 주소는 단지 위치가 아니므로 문맥에서 뺀다
         ms = [m for m in re.finditer(g, text)
               if not re.search(r"개포로\s*621|본사|지역본부|주거복지|지사|센터|사무소|청사", text[max(0, m.start() - 40):m.end() + 40])]
@@ -274,7 +275,7 @@ def save_complex(c, cx, folder):
 COMPLEXES = soco_complexes("youth")
 SOCIAL = soco_complexes("soHouse")
 # 4) 청년안심주택 민간임대의 추가모집, 공실 모집은 서울시 게시판에 없이 운영사 홈페이지에만 올라오기도 한다(예: 롯데건설 엘리스).
-#    고방 공고 DB와 4개 구 단지 운영사 홈페이지 게시판을 보고, 위 출처와 제목이 겹치지 않는 공고를 후보로 더한다.
+#    고방 공고 DB와 서울 단지 운영사 홈페이지 게시판을 보고, 위 출처와 제목이 겹치지 않는 공고를 후보로 더한다.
 POSTKW = re.compile(r"모집|공실|재임대|잔여세대")
 NOTPOST = re.compile(r"당첨|결과|발표|현황|계약 ?안내|서류|선정|명단|\.(hwp|pdf|zip|jpe?g|png)|^[■□※▶●·\-]")
 BOARDKW = re.compile(r"모집|공지|공고|공실|notice|recruit", re.I)
@@ -294,7 +295,7 @@ def dates(s):
 
 
 def find_complex(title, gus, pool=None, need=1):
-    """제목에 단지 이름 낱말이 가장 많이(need개 이상) 들어간 4개 구 청년안심주택 단지"""
+    """제목에 단지 이름 낱말이 가장 많이(need개 이상) 들어간 서울 청년안심주택 단지"""
     best, hit = None, need - 1
     for x in pool or COMPLEXES:
         if x.get("adresGu") not in gus: continue
@@ -334,7 +335,7 @@ def save_page(pg, url, folder):
 def extra_sources():
     """4-1, 4-2를 따로 돌린다(본 수집의 첨부 내려받기와 겹쳐 실행해 시간을 줄임). 결과는 extra 목록"""
     extra = []
-    # 4-1) 고방 공고 DB(api.gobang.kr): 서울, 최근 60일 등록, 접수 예정(WAIT)이나 접수 중(RECRUIT)인 4개 구 공고
+    # 4-1) 고방 공고 DB(api.gobang.kr): 서울, 최근 60일 등록, 접수 예정(WAIT)이나 접수 중(RECRUIT)인 서울 공고
     for page in range(1, 15):
         try: rows = json.loads(get(f"https://api.gobang.kr/v2/youth-notices?pageNo={page}&pageSize=20&sidoCode=11"))["result"]
         except Exception as e:
@@ -348,11 +349,14 @@ def extra_sources():
                               "url": f"https://gobang.kr/notices/{x['no']}"})
         if not rows or rows[-1]["createdAt"][:10] < str(TODAY - dt.timedelta(days=60)): break
 
-    # 4-2) 운영사 홈페이지: 단지별 정보의 "홈페이지"에서 모집, 공지 게시판을 찾아 최근 45일 모집 글을 모은다
+    # 4-2) 운영사 홈페이지: 단지별 정보의 "홈페이지"에서 모집, 공지 게시판을 찾아 최근 14일 모집 글을 모은다
     sites = {}
-    for x in COMPLEXES:
-        if x.get("adresGu") not in GU: continue
-        hp = re.search(r"홈페이지 : (https?://\S+)", clean(get(x["url"])))
+    from concurrent.futures import ThreadPoolExecutor
+    pool = [x for x in COMPLEXES if x.get("adresGu") in GU]
+    with ThreadPoolExecutor(8) as ex:
+        pages = list(ex.map(lambda x: clean(get(x["url"])), pool))
+    for x, txt in zip(pool, pages):
+        hp = re.search(r"홈페이지 : (https?://\S+)", txt)
         if hp: sites.setdefault(hp.group(1).rstrip("/"), []).append(x)
     try:
         from playwright.sync_api import sync_playwright
@@ -365,33 +369,58 @@ def extra_sources():
         sp = scan.new_page()
     except Exception as e:
         pg = None; log.append(f"Playwright 실행 실패, 운영사 홈페이지와 고방 공고 원문을 못 봄: {str(e)[:80]}")
-    blocked = []
-    for home, cxs in (sites.items() if pg else []):
-        try:
-            sp.goto(home, wait_until="load", timeout=25000); sp.wait_for_timeout(1500)
-            if "접근 제한" in sp.title(): blocked.append(cxs[0]["homeName"].strip()); continue
-            host = urllib.parse.urlsplit(sp.url).hostname.replace("www.", "")
-            boards = list(dict.fromkeys(h for t, h in sp.evaluate(JS_PAGE)[1]
-                                        if host in h and BOARDKW.search(t + " " + h) and not NOTBOARD.search(t + " " + h)))[:4]
-            for b in [home] + boards:
-                if b != home: sp.goto(b, wait_until="load", timeout=25000); sp.wait_for_timeout(1000)
-                lines, links, _ = sp.evaluate(JS_PAGE)
-                # imweb 게시판(ul.li_body가 table-row-group)은 행 사이에 줄바꿈 없이 칸만 탭으로 이어져 목록 전체가 한 줄이 된다.
-                # 칸 단위로 나눠야 제목 한 줄과 바로 뒤 작성일 칸을 본다
-                lines = [x.strip() for l in lines for x in l.split("\t") if x.strip()]
-                for i, l in enumerate(lines):
-                    if not (6 <= len(l) <= 150 and POSTKW.search(l)) or NOTPOST.search(l) or norm(l) in known: continue
-                    ds = [y for z in lines[i:i + 3] for y in dates(z)]
-                    if not ds or (TODAY - ds[0]).days > 45: continue
-                    cx = cxs[0] if len(cxs) == 1 else find_complex(l, GU, cxs, need=2)
-                    if not cx: continue  # 여러 단지를 운영하는 사이트(엘리스 등)는 4개 구 단지 이름 낱말이 2개 이상 든 글만
-                    href = next((h for t, h in links if POSTKW.search(t) and (t[:20] in l or l[:20] in t) and h.startswith("http")), b)
-                    known.add(norm(l))
-                    extra.append({"id": "OP-" + hashlib.sha1((href if href != b else l).encode()).hexdigest()[:10],
-                                  "source": "운영사", "type": "운영사 홈페이지", "title": l, "gus": [cx["adresGu"]], "cx": cx,
-                                  "posted": str(ds[0]), "board": b, "url": href})
-        except Exception as e:
-            log.append(f"운영사 홈페이지 실패({home}): {str(e)[:60]}")
+    blocked, t0, skipped = [], time.time(), []
+    lock = threading.Lock()
+    site_list = list(sites.items()) if pg else []
+
+    def scan_worker(part):
+        """운영사 홈페이지 게시판 훑기. 스레드마다 Playwright를 따로 띄운다(서울 전체 단지라 병렬로)"""
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p2:
+            b2 = p2.chromium.launch()
+            ctx = b2.new_context(ignore_https_errors=True, user_agent=UA)
+            ctx.route("**/*", lambda r: r.abort() if r.request.resource_type in ("image", "media", "font") or re.search(
+                r"youtube|google|kakao|facebook|daum|doubleclick|naver\.net|channel\.io", r.request.url) else r.continue_())
+            sp = ctx.new_page()
+            for home, cxs in part:
+                if time.time() - t0 > 480:  # 8분을 넘기면 나머지는 건너뛴다(고방 공고 DB가 대부분을 잡는다)
+                    with lock: skipped.append(cxs[0]["homeName"].strip())
+                    continue
+                _scan_one(sp, home, cxs)
+            b2.close()
+
+    def _scan_one(sp, home, cxs):
+            try:
+                sp.goto(home, wait_until="load", timeout=25000); sp.wait_for_timeout(1500)
+                if "접근 제한" in sp.title(): blocked.append(cxs[0]["homeName"].strip()); return
+                host = urllib.parse.urlsplit(sp.url).hostname.replace("www.", "")
+                boards = list(dict.fromkeys(h for t, h in sp.evaluate(JS_PAGE)[1]
+                                            if host in h and BOARDKW.search(t + " " + h) and not NOTBOARD.search(t + " " + h)))[:4]
+                for b in [home] + boards:
+                    if b != home: sp.goto(b, wait_until="load", timeout=25000); sp.wait_for_timeout(1000)
+                    lines, links, _ = sp.evaluate(JS_PAGE)
+                    # imweb 게시판(ul.li_body가 table-row-group)은 행 사이에 줄바꿈 없이 칸만 탭으로 이어져 목록 전체가 한 줄이 된다.
+                    # 칸 단위로 나눠야 제목 한 줄과 바로 뒤 작성일 칸을 본다
+                    lines = [x.strip() for l in lines for x in l.split("\t") if x.strip()]
+                    for i, l in enumerate(lines):
+                        if not (6 <= len(l) <= 150 and POSTKW.search(l)) or NOTPOST.search(l) or norm(l) in known: continue
+                        ds = [y for z in lines[i:i + 3] for y in dates(z)]
+                        if not ds or (TODAY - ds[0]).days > 14: continue
+                        cx = cxs[0] if len(cxs) == 1 else find_complex(l, GU, cxs, need=2)
+                        if not cx: continue  # 여러 단지를 운영하는 사이트(엘리스 등)는 서울 단지 이름 낱말이 2개 이상 든 글만
+                        href = next((h for t, h in links if POSTKW.search(t) and (t[:20] in l or l[:20] in t) and h.startswith("http")), b)
+                        known.add(norm(l))
+                        extra.append({"id": "OP-" + hashlib.sha1((href if href != b else l).encode()).hexdigest()[:10],
+                                      "source": "운영사", "type": "운영사 홈페이지", "title": l, "gus": [cx["adresGu"]], "cx": cx,
+                                      "posted": str(ds[0]), "board": b, "url": href})
+            except Exception as e:
+                log.append(f"운영사 홈페이지 실패({home}): {str(e)[:60]}")
+
+    parts = [site_list[i::4] for i in range(4)]
+    ths = [threading.Thread(target=scan_worker, args=(pt,)) for pt in parts]
+    for t in ths: t.start()
+    for t in ths: t.join()
+    if skipped: log.append(f"운영사 홈페이지 시간 초과로 못 본 곳 {len(skipped)}곳: {', '.join(skipped[:40])}")
     if blocked: log.append(f"운영사 홈페이지 접근 제한 {len(blocked)}곳(해외 접속 차단으로 보임): {', '.join(blocked)}")
 
     for c in extra:
@@ -439,10 +468,12 @@ extra_result = []
 th = threading.Thread(target=run_extra)
 th.start()
 
-dropped = []
-for c in cands:
+def process(c):
+    # 서울 전체 청년안심주택 게시판에는 접수가 끝난 추가모집이 많다. 접수일이 지난 공고는 받지 않는다(제목은 중복 판정에 남김)
+    if c["source"] == "청년안심주택" and (d((c.get("apply_date_list") or "").split("~")[-1]) or TODAY) < TODAY:
+        c["gu_hits"], c["drop_reason"] = {}, "접수일 지남"; return
     if c["source"] != "청년안심주택" and not c.get("nationwide") and other_gu_only(c["title"]):
-        c["gu_hits"], c["drop_reason"] = {}, "제목에 다른 구만 있음"; continue
+        c["gu_hits"], c["drop_reason"] = {}, "제목에 다른 구만 있음"; return
     folder = f"{OUT}/items/{c['id']}"
     os.makedirs(folder, exist_ok=True)
     s = get(c["url"], t=40)
@@ -487,10 +518,20 @@ for c in cands:
         else:
             log.append(f"{c['id']} 단지별 정보 매칭 실패")
 
+
+
+# 서울 전체로 넓히며 후보가 늘어 공고마다 병렬로 받는다
+from concurrent.futures import ThreadPoolExecutor
+dropped = []
+with ThreadPoolExecutor(6) as _ex:
+    for _f in [_ex.submit(process, c) for c in cands]:
+        try: _f.result()
+        except Exception as e: log.append(f"후보 처리 실패: {str(e)[:100]}")
+
 th.join()
 cands += extra_result
 
-# 공실: 4개 구 청년안심주택(silYn=Y), 사회주택(statusCnt>0) 단지 페이지 저장
+# 공실: 서울 청년안심주택(silYn=Y), 사회주택(statusCnt>0) 단지 페이지 저장
 vac = []
 for kind, L in (("청년안심주택", COMPLEXES), ("사회주택", SOCIAL)):
     for x in L:
@@ -518,7 +559,7 @@ json.dump({"date": str(TODAY), "relevant": rel, "nationwide": nat, "vacancies": 
            "dropped": [{k: c.get(k) for k in ("id", "source", "type", "title", "url", "drop_reason")} for c in cands
                        if not c.get("gu_hits") and not c.get("nationwide")],
            "log": log}, open(f"{OUT}/candidates.json", "w"), ensure_ascii=False, indent=1)
-print(f"후보 {len(cands)}건, 4개 구 관련 {len(rel)}건, 전국 {len(nat)}건, 공실 단지 {len(vac)}곳, 대조 카드 {len(agg)}건 -> {OUT}/candidates.json")
+print(f"후보 {len(cands)}건, 서울 관련 {len(rel)}건, 전국 {len(nat)}건, 공실 단지 {len(vac)}곳, 대조 카드 {len(agg)}건 -> {OUT}/candidates.json")
 print("로그:", log)
 for c in rel + nat:
     print(f"- {c['id']} [{c['type']}] {c['title'][:60]} | 구: {list(c.get('gu_hits', {}))} | 첨부 {len([f for f in c['files'] if 'path' in f])} | 평면도 {len(c['floorplans'])}")

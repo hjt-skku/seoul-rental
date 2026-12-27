@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>서초 강남 용산 동작 공공임대</title>
+<title>서울 공공임대</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -48,7 +48,7 @@ footer{padding:16px max(4vw,14px) 40px;color:var(--sub);font-size:12px}
 </head>
 <body>
 <header>
-<h1>서초, 강남, 용산, 동작 공공임대 공고</h1>
+<h1>서울 공공임대 공고</h1>
 <div class="meta" id="meta">불러오는 중</div>
 </header>
 <div id="map"></div>
@@ -63,7 +63,7 @@ footer{padding:16px max(4vw,14px) 40px;color:var(--sub);font-size:12px}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
-const N = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳";
+const N = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳㉑㉒㉓㉔㉕㉖㉗㉘㉙㉚㉛㉜㉝㉞㉟㊱㊲㊳㊴㊵㊶㊷㊸㊹㊺㊻㊼㊽㊾㊿";
 const num = i => N[i] || `(${i + 1})`;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const url = s => /^https?:\/\//.test(s || "") ? esc(s) : "";
@@ -162,12 +162,13 @@ fetch("data.json", {cache: "no-store"}).then(r => r.json()).then(d => {
     return `<section class="item" id="${esc(it.id)}">
       <h2>${num(i)} ${esc(it.name)}${it.new ? '<span class="tag">[신규]</span>' : ""}</h2>
       <p class="sub">${esc(it.category)}, ${esc(it.address)}${it.station ? "<br>" + esc(it.station) : ""}</p>
-      ${sched.length ? `<h3>일정</h3><div class="scroll"><table>${sched.map(x => `<tr><th>${x[0]}</th><td class="wrap">${esc(x[1])}</td></tr>`).join("")}</table></div>` : ""}
-      ${list("신청 가능 여부", it.my_eligibility)}
+      ${s.apply ? `<p class="sub">청약 ${esc(s.apply)}</p>` : ""}
       ${units}
+      ${list("신청 조건", it.my_eligibility)}
+      ${fps}
+      ${sched.length ? `<h3>일정</h3><div class="scroll"><table>${sched.map(x => `<tr><th>${x[0]}</th><td class="wrap">${esc(x[1])}</td></tr>`).join("")}</table></div>` : ""}
       ${list("신청 자격", it.eligibility)}
       ${list("참고 사항", it.notes)}
-      ${fps}
       <div class="links">${links}</div>
       <p class="muted">${esc(it.source)} 공고 ID ${esc(it.id)}, 처음 확인 ${esc(it.first_seen)}<span id="prec-${esc(it.id)}">${it.loc_precision && it.loc_precision !== "주소" ? ", 지도 위치는 " + esc(it.loc_precision) : ""}</span></p>
     </section>`;
