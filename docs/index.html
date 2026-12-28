@@ -14,7 +14,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 Pretendard,"Ap
 header{padding:20px max(4vw,14px) 10px}
 h1{font-size:22px;line-height:1.3;margin:0 0 4px}
 .meta{color:var(--sub);font-size:13px}
-#map{height:48vh;min-height:300px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+#map{height:62vh;min-height:440px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .pin{position:relative;width:26px;height:26px;display:flex;align-items:center;justify-content:center;white-space:nowrap;font-weight:700;font-size:15px;line-height:1;color:#000;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
 .pin i{width:12px;height:12px;border-radius:50%;background:var(--acc);border:2px solid #fff;box-shadow:0 0 0 1px var(--acc)}
 .pin.approx i{background:#fff;border:2px dashed var(--acc);box-shadow:none}
@@ -22,7 +22,12 @@ h1{font-size:22px;line-height:1.3;margin:0 0 4px}
 .pin.site b{display:none;font-size:13px}
 #map.near .pin.site b{display:block}
 .pin.vac i{background:#fff;border:2px solid #333;border-radius:2px;box-shadow:none}
-.kpop{background:#fff;border:1px solid #bbb;padding:8px 10px;font-size:13px;line-height:1.5;width:230px;white-space:normal;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.kpop{background:#fff;border:1px solid #bbb;padding:8px 10px;font-size:13px;line-height:1.5;width:270px;white-space:normal;overflow-y:auto;overscroll-behavior:contain;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.kwrap{padding-bottom:16px;cursor:default}
+.more{float:right;margin-left:8px;font-weight:700}
+.pu{border-top:1px solid var(--line);margin-top:6px;padding-top:6px}
+.pu img{display:block;height:150px;width:100%;object-fit:contain;background:#fff;margin-top:4px}
+.leaflet-popup-content{margin:10px 12px;font-size:13px;line-height:1.5}
 .kpop a{color:var(--acc)}
 main{padding:6px max(4vw,14px) 40px;max-width:980px}
 .legend{margin:12px 0 6px;padding:0;list-style:none}
@@ -85,10 +90,30 @@ let mapName = "OpenStreetMap contributors";
 // 단지가 여럿인 공고는 단지(sites)마다 지도에 따로 찍는다. site 점은 공고(parent)의 units 중 자기 것만 가진다
 const siteUnits = p => p.site ? p.units.map(k => p.parent.units[k]).filter(Boolean) : [];
 const priceLine = u => `${esc(u.area)} ${(u.prices || []).map(x => esc(x.label) + " " + esc(x.deposit) + (x.rent && x.rent !== "0" ? ", 월 " + esc(x.rent) : "")).slice(0, 1).join("")}, ${esc(u.count)}${/^\d+$/.test(u.count) ? "세대" : ""}`;
-const popHtml = (it, i, approx) => (it.vac ? `<b>공실 ${esc(it.name)}</b><br>${esc(it.kind)}, ${esc(it.summary || "")}` :
-  it.site ? `<b>${esc(it.name)}</b><br>${esc(it.parent.category)}, ${esc(it.parent.gu)}<br>${siteUnits(it).map(priceLine).join("<br>")}` :
-  `<b>${num(i)} ${esc(it.name)}</b><br>${esc(it.category)}<br>청약 ${esc(it.schedule?.apply || "")}`) +
-  (approx ? `<br><span class="muted">위치는 ${esc(it.loc_precision)}</span>` : "") + `<br><a href="#${esc(it.id)}" onclick="return goDetail('${esc(it.id)}')">상세 보기</a>`;
+// 전월세 전환 범위: 공고에 최대 전환 금액이 있으면(conv) 그 금액, 보증금 단계를 고르는 공고(conv_pick)면 가장 낮은 단계와 높은 단계
+const convLines = (u, it) => {
+  const ps = u.prices || [], row = (l, p) => `${l} ${esc(p.deposit)}, 월 ${esc(p.rent)}`;
+  if (ps.some(p => p.conv)) return ps.filter(p => p.conv).map(p => `${ps.length > 1 ? esc(p.label) + "<br>" : ""}${row("보증금 최대", p.conv.up)}<br>${row("보증금 최소", p.conv.down)}`);
+  if (it.conv_pick && ps.length > 1) return [`${row("보증금 최대", ps[ps.length - 1])}<br>${row("보증금 최소", ps[0])}`];
+  return [];
+};
+const popUnit = (u, it) => {
+  const ps = u.prices || [], c = convLines(u, it), pick = it.conv_pick && ps.length > 1;
+  return `<div class="pu"><b>${esc(u.type)}</b> ${esc(u.count)}${/^\d+$/.test(u.count) ? "세대" : ""}` +
+    (pick ? "" : ps.map(p => `<br>${esc(p.label)} ${esc(p.deposit)}${p.rent && p.rent !== "0" ? ", 월 " + esc(p.rent) : ""}`).join("")) +
+    (c.length ? `<br><b>전환 범위</b><br>${c.join("<br>")}` : "") +
+    (u.plan ? `<a href="${esc(u.plan)}" target="_blank"><img src="${esc(u.plan)}" alt="${esc(u.type)} 평면도"></a>` : `<br><span class="muted">평면도 없음</span>`) + "</div>";
+};
+// 전환 범위 금액이 있으면 설명은 맨 아래, 없으면(전환이 안 되거나 공고에 없음) 바로 보이게 맨 위
+const popUnits = (us, it) => {
+  const note = it.conv_note ? `<div class="pu muted">전월세 전환: ${esc(it.conv_note)}</div>` : "", list = us.map(u => popUnit(u, it)).join("");
+  return us.some(u => convLines(u, it).length) ? list + note : note + list;
+};
+const more = it => `<a class="more" href="#${esc(it.id)}" onclick="return goDetail('${esc(it.id)}')">상세 보기</a>`;
+const popHtml = (it, i, approx) => more(it) + (it.vac ? `<b>공실 ${esc(it.name)}</b><br>${esc(it.kind)}, ${esc(it.summary || "")}` :
+  it.site ? `<b>${esc(it.name)}</b><br>${esc(it.parent.category)}, ${esc(it.parent.gu)}${popUnits(siteUnits(it), it.parent)}` :
+  `<b>${num(i)} ${esc(it.name)}</b><br>${esc(it.category)}<br>청약 ${esc(it.schedule?.apply || "")}${popUnits(it.units || [], it)}`) +
+  (approx ? `<div class="muted">위치는 ${esc(it.loc_precision)}</div>` : "");
 const label = (it, i) => it.vac ? "공실" : it.site ? esc(it.name) : num(i);
 const pinHtml = (i, approx, it) => `<div class="pin${approx ? " approx" : ""}${it.vac ? " vac" : ""}${it.site ? " site" : ""}" title="${esc(it.name)}"><i></i><b>${label(it, i)}</b></div>`;
 window.goDetail = id => {
@@ -115,7 +140,7 @@ function loadKakao() {
 function kakaoMap(items) {
   const K = kakao.maps, map = new K.Map(document.getElementById("map"), {center: new K.LatLng(37.505, 126.99), level: 7});
   map.addControl(new K.ZoomControl(), K.ControlPosition.RIGHT);
-  const pop = new K.CustomOverlay({yAnchor: 1.15, zIndex: 3, clickable: true});
+  const pop = new K.CustomOverlay({yAnchor: 1, zIndex: 3, clickable: true});
   K.event.addListener(map, "click", () => pop.setMap(null));
   const bounds = new K.LatLngBounds(); let placed = 0, fitT = 0, touched = false;
   const near = () => document.getElementById("map").classList.toggle("near", map.getLevel() <= 5);
@@ -131,12 +156,19 @@ function kakaoMap(items) {
     el.innerHTML = pinHtml(i, !exact, it); el.style.cursor = "pointer";
     const open = () => {
       touched = true;
-      const box = document.createElement("div"); box.className = "kpop";
-      box.innerHTML = popHtml(it, i, !exact); pop.setContent(box); pop.setPosition(pos); pop.setMap(map);
+      const H = document.getElementById("map").clientHeight;
+      const wrap = document.createElement("div"), box = document.createElement("div");
+      wrap.className = "kwrap"; box.className = "kpop"; box.style.maxHeight = H - 60 + "px";
+      box.innerHTML = popHtml(it, i, !exact); wrap.append(box);
+      ["wheel", "touchstart", "touchmove", "mousedown"].forEach(e => wrap.addEventListener(e, x => x.stopPropagation()));  // 창 안을 스크롤할 때 지도가 움직이지 않게
+      pop.setContent(wrap); pop.setPosition(pos); pop.setMap(map);
+      // 평면도까지 다 보이도록 점을 창 높이만큼 아래로 내린다
+      const c = map.getProjection().containerPointFromCoords(pos), y = Math.max(H / 2, Math.min(H - 20, wrap.offsetHeight + 12));
+      map.panTo(map.getProjection().coordsFromContainerPoint(new K.Point(c.x, c.y - (y - H / 2))));
     };
-    el.addEventListener("click", e => { e.stopPropagation(); map.panTo(pos); open(); });
+    el.addEventListener("click", e => { e.stopPropagation(); open(); });
     new K.CustomOverlay({position: pos, content: el, yAnchor: 0.5, xAnchor: 0.5, clickable: true}).setMap(map);
-    focusFns[it.id] = () => { touched = true; map.setLevel(4); map.setCenter(pos); map.panBy(0, -90); open(); };
+    focusFns[it.id] = () => { touched = true; map.setLevel(4); map.setCenter(pos); open(); };
     if (exact) { const p = document.getElementById("prec-" + it.id); if (p) p.textContent = ""; }
     bounds.extend(pos); if (!placed++) map.setCenter(pos);
     if (it.site) (groups[it.parent.id] ||= []).push(pos);
@@ -174,7 +206,7 @@ function osmMap(items) {
     if (!it.lat) return;
     const approx = (it.loc_precision || "") !== "주소";
     const m = L.marker([it.lat, it.lon], {icon: L.divIcon({className: "", iconSize: [26, 26], html: pinHtml(i, approx, it)})}).addTo(map);
-    m.bindPopup(popHtml(it, i, approx));
+    m.bindPopup(popHtml(it, i, approx), {minWidth: 250, maxWidth: 270, maxHeight: document.getElementById("map").clientHeight - 60});
     focusFns[it.id] = () => { map.setView(m.getLatLng(), 16); m.openPopup(); };
     pts.push([it.lat, it.lon]);
     if (it.site) {
@@ -208,7 +240,13 @@ fetch("data.json", {cache: "no-store"}).then(r => r.json()).then(d => {
       return `<h3>공급 유형 및 임대 조건</h3><div class="scroll"><table><tr><th>계층</th><th>타입</th><th>전용</th><th>호수</th>${labels.map(l => `<th>${esc(l)}</th>`).join("")}</tr>` +
         us.map(u => `<tr><td>${esc(u.track)}</td><td>${esc(u.type)}</td><td>${esc(u.area)}</td><td>${esc(u.count)}</td>` +
           labels.map(l => { const p = (u.prices || []).find(p => p.label === l); return `<td>${p ? esc(p.deposit) + "<br>" + esc(p.rent) : "-"}</td>`; }).join("") + "</tr>").join("") +
-        `</table></div><p class="muted">금액 칸의 위는 보증금, 아래는 월 임대료${it.units_note ? ". " + esc(it.units_note) : ""}</p>`;
+        `</table></div><p class="muted">금액 칸의 위는 보증금, 아래는 월 임대료${it.units_note ? ". " + esc(it.units_note) : ""}</p>` + conv(us);
+    };
+    const conv = us => {
+      const rows = us.map(u => [u, convLines(u, it)]).filter(x => x[1].length);
+      return !rows.length && !it.conv_note ? "" : `<h3>전월세 전환 범위</h3>` +
+        (rows.length ? `<div class="scroll"><table><tr><th>타입</th><th>전환할 수 있는 범위</th></tr>${rows.map(([u, c]) => `<tr><td>${esc(u.type)}</td><td>${c.join("<br>")}</td></tr>`).join("")}</table></div>` : "") +
+        (it.conv_note ? `<p class="muted">${esc(it.conv_note)}</p>` : "");
     };
     const units = it.sites ? "" : table(it.units || []);
     const sched = [["청약 신청", s.apply], ["서류심사 대상 발표", s.announce], ["계약", s.contract], ["입주", s.move_in]].filter(x => x[1]);
