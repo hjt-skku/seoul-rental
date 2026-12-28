@@ -30,8 +30,33 @@ def nominatim(q):
     return cache[q]
 
 
+def road(a):  # "서울특별시 서초구 신반포로 270 (반포동)" -> "서초구신반포로270"
+    return re.sub(r"\s|^서울(특별시)?", "", re.sub(r"\(.*?\)|,.*", "", a or ""))
+
+
+def sh_xy(name, addr):
+    """SH주택정보에서 단지명으로 찾아 주소가 같은 단지의 좌표를 쓴다(posX가 위도, posY가 경도)."""
+    key = "SH " + road(addr)
+    if key in cache: return cache[key]
+    full = re.sub(r"\s", "", name)
+    for q in dict.fromkeys([full, name.split(" ")[0], re.sub(r"[\d-]+단지$|\d+차$", "", full), full[-4:], full[:4]]):
+        r = subprocess.run(["curl", "-s", "-A", "Mozilla/5.0", "-e", "https://www.i-sh.co.kr/houseinfo/main/mainPage.do", "--max-time", "20",
+                            "-X", "POST", "--data", urllib.parse.urlencode({"keyword": q}),
+                            "https://www.i-sh.co.kr/houseinfo/main/selectSearchList.do"], capture_output=True).stdout
+        try: rows = json.loads(r).get("result5") or []
+        except Exception: continue
+        for x in rows:
+            if road(x.get("addr")) == road(addr) and x.get("posX") and x.get("posY"):
+                cache[key] = {"lat": float(x["posX"]), "lon": float(x["posY"]), "name": x["nm"]}
+                return cache[key]
+    return None
+
+
 def locate(it):
     if it.get("lat") and it.get("lon"): return
+    if it.get("source") == "SH":
+        p = sh_xy(it["name"], it.get("address"))
+        if p: it.update(lat=p["lat"], lon=p["lon"], loc_precision="주소"); return
     addr = it.get("address", "")
     num = re.search(r"(\d+)(?:-\d+)?(?:번지)?\s*$", re.sub(r"\(.*?\)", "", addr).strip())
     a = nominatim(re.sub(r"번지", "", re.sub(r"\(.*?\)", "", addr)).strip()) if addr else None
@@ -50,23 +75,38 @@ keep = set()
 for it in rep["items"]:
     it["first_seen"] = first_seen.get(it["id"], TODAY)
     it["new"] = it["first_seen"] == TODAY
-    locate(it)
+    # 단지가 여럿인 공고(sites): 단지마다 id와 좌표를 붙이고, 지도에는 단지마다 따로 표시한다
+    for k, s in enumerate(it.get("sites", [])):
+        s["id"] = f"{it['id']}-s{k + 1}"
+        s["kakao"] = f"https://map.kakao.com/link/search/{urllib.parse.quote(s['address'])}"
+        t = {**s, "source": it.get("source")}
+        locate(t)
+        s.update({z: t[z] for z in ("lat", "lon", "loc_precision") if z in t})
+    if it.get("sites"): it.pop("lat", None); it.pop("lon", None); it.pop("loc_precision", None)
+    else: locate(it)
     q = urllib.parse.quote(it.get("address") or it["name"])
     it.setdefault("links", {})["kakao"] = f"https://map.kakao.com/link/search/{q}"
-    out = []
+    out, moved = [], {}
+    used = {os.path.basename(x) for x in it.get("floorplans", []) if x.startswith("fp/")}
     for k, src in enumerate(it.get("floorplans", [])):
         if src.startswith("fp/"):
             out.append(src); keep.add(os.path.basename(src)); continue
+        given = src
         if src.startswith(("http://", "https://")):  # 주소로 준 이미지는 받아서 fp/에 둔다(원본 주소가 바뀌어도 남도록)
             tmp = os.path.join(tempfile.gettempdir(), f"fp_dl_{it['id']}_{k}.jpg")
             subprocess.run(["curl", "-sL", "-A", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120 Safari/537.36",
                             "--max-time", "60", "-o", tmp, src])
             if os.path.exists(tmp) and os.path.getsize(tmp) > 5000: src = tmp
             else: continue
-        name = f"{it['id']}_{k + 1}.jpg"
+        n = k + 1
+        while f"{it['id']}_{n}.jpg" in used: n += 1
+        name = f"{it['id']}_{n}.jpg"; used.add(name)
         if os.path.exists(src):
-            shutil.copy(src, f"{DOCS}/fp/{name}"); out.append(f"fp/{name}"); keep.add(name)
+            shutil.copy(src, f"{DOCS}/fp/{name}"); out.append(f"fp/{name}"); keep.add(name); moved[given] = f"fp/{name}"
     it["floorplans"] = out
+    for u in it.get("units", []):  # units[].plan은 floorplans에 준 경로와 같은 값. 복사된 뒤의 경로로 바꾼다
+        if "plan" in u: u["plan"] = moved.get(u["plan"], u["plan"])
+        if u.get("plan") and u["plan"] not in out: u.pop("plan")
 # 공실 단지: 처음 본 날짜를 이어받고 카카오맵 링크를 붙인다
 old_vac = {x["id"]: x.get("first_seen", TODAY) for x in old.get("vacancies", [])}
 for v in rep.get("vacancies", []):
@@ -100,4 +140,5 @@ summary = {
 json.dump(summary, open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "mail_summary.json"), "w"), ensure_ascii=False, indent=1)
 print(f"items {len(rep['items'])}, new {len(summary['new'])}, seoulwide {len(rep.get('seoulwide', []))}")
 for x in rep["items"]:
-    print(f"- {x['id']} {x['name']} | {x.get('loc_precision')} | 평면도 {len(x['floorplans'])} | {'신규' if x['new'] else ''}")
+    loc = x.get("loc_precision") or f"단지 {len(x['sites'])}곳, 주소로 찾은 곳 {sum(s.get('loc_precision') == '주소' for s in x['sites'])}"
+    print(f"- {x['id']} {x['name']} | {loc} | 평면도 {len(x['floorplans'])} | {'신규' if x['new'] else ''}")
